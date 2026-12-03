@@ -235,7 +235,19 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let ours = egui::Id::new("craft_suite_ai_float");
     // The menu: the window just opened under the pointer.
     if f.menu.is_none() {
-        let layer = ctx.layer_id_at(f.at + egui::vec2(6.0, 6.0)).filter(|l| l.id != ours && l.order != egui::Order::Background);
+        // The window whose corner is nearest the click (a menu opens there; the app's mini
+        // toolbar, also new, sits above it).
+        let at = f.at;
+        let layer = ctx.memory(|m| {
+            m.areas()
+                .visible_layer_ids()
+                .into_iter()
+                .filter(|l| l.id != ours && l.order == egui::Order::Foreground)
+                .filter_map(|l| m.area_rect(l.id).map(|r| (l, r)))
+                .filter(|(_, r)| r.min.y >= at.y - 40.0 && r.expand(4.0).contains(at + egui::vec2(4.0, 4.0)) || r.min.distance(at) < 24.0)
+                .min_by(|a, b| a.1.min.distance(at).total_cmp(&b.1.min.distance(at)))
+                .map(|(l, _)| l)
+        });
         match layer {
             Some(l) => f.menu = Some(l),
             None if f.wait > 0 => {
@@ -256,8 +268,11 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let (pos, pivot, width) = match (menu, f.rect) {
         (Some(menu), _) => {
             // Under the menu, as wide as it; above it when the screen ends below.
-            let below = menu.bottom() + 230.0 < ctx.content_rect().bottom();
-            let (pos, pivot) = if below { (menu.left_bottom() + egui::vec2(0.0, 2.0), egui::Align2::LEFT_TOP) } else { (menu.left_top() - egui::vec2(0.0, 2.0), egui::Align2::LEFT_BOTTOM) };
+            // Under the menu; beside it, level with its foot, when the screen ends below (above,
+            // the app's mini toolbar may sit).
+            let h = f.rect.map_or(210.0, |r| r.height());
+            let below = menu.bottom() + h + 4.0 < ctx.content_rect().bottom();
+            let (pos, pivot) = if below { (menu.left_bottom() + egui::vec2(0.0, 2.0), egui::Align2::LEFT_TOP) } else { (menu.right_bottom() + egui::vec2(2.0, 0.0), egui::Align2::LEFT_BOTTOM) };
             (pos, pivot, menu.width())
         }
         (None, Some(r)) if held => (r.min, egui::Align2::LEFT_TOP, r.width()),
@@ -271,6 +286,7 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let area = egui::Area::new(ours).order(egui::Order::Foreground).fixed_pos(pos).pivot(pivot).constrain(true).show(ctx, |ui| {
         egui::Frame::menu(ui.style()).show(ui, |ui| {
             ui.set_min_width(width - 12.0);
+            ui.set_max_width(width - 12.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             for (i, (label, task)) in FLOAT_TASKS.iter().enumerate() {
                 let resp = if i == 0 { menu_item(ui, label, Some(sparkle), ui.visuals().selection.bg_fill) } else { menu_item(ui, label, None, Color32::TRANSPARENT) };
@@ -295,8 +311,7 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     }
     if picked.is_some() || read {
         app.ai.float = None;
-        // The app's menu closes too.
-        ctx.memory_mut(|m| m.close_all_popups());
+        // The app's menu closes by itself: the click was outside it.
     }
     if let Some(task) = picked {
         send_selection_with(app, ctx, task);

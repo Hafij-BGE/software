@@ -134,7 +134,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into(), web_download_dir: String::new(), web_open_downloads: true }
+        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into(), web_download_dir: String::new(), web_open_downloads: true, float_bar: true, read_voice: String::new() }
     }
 }
 
@@ -144,8 +144,6 @@ fn path() -> Option<std::path::PathBuf> {
     }
     Some(crate::settings::config_dir()?.join("craft-suite").join("ai.json"))
 }
-            float_bar: true,
-            read_voice: String::new(),
 
 impl Config {
     pub fn load() -> Config {
