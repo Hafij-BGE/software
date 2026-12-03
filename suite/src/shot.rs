@@ -11,43 +11,30 @@ static FRAMES: AtomicU32 = AtomicU32::new(0);
 
 /// Before each frame: asks for the screenshot at the set frame; it is saved when it arrives.
 pub fn take(ctx: &egui::Context, raw: &mut egui::RawInput) {
-    let Some(path) = std::env::var_os("CRAFT_SUITE_SCREENSHOT") else {
-        return;
-    };
-    let wait = std::env::var("CRAFT_SUITE_SCREENSHOT_FRAMES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(90);
+    let Some(path) = std::env::var_os("CRAFT_SUITE_SCREENSHOT") else { return };
+    let wait = std::env::var("CRAFT_SUITE_SCREENSHOT_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(90);
     let n = FRAMES.fetch_add(1, Ordering::Relaxed);
     press_test_keys(n, raw);
     if n == wait {
         let path = std::path::PathBuf::from(path);
-        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(
-            egui::ScreenshotCallback::new(move |image| {
-                let [w, h] = image.size;
-                let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
-                match image::RgbaImage::from_raw(w as u32, h as u32, bytes)
-                    .map(|img| img.save(&path))
-                {
-                    Some(Ok(())) => log::warn!("screenshot saved to {}", path.display()),
-                    _ => log::warn!("screenshot could not be saved"),
-                }
-                std::process::exit(0);
-            }),
-        ));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::ScreenshotCallback::new(move |image| {
+            let [w, h] = image.size;
+            let bytes: Vec<u8> = image.pixels.iter().flat_map(|c| c.to_array()).collect();
+            match image::RgbaImage::from_raw(w as u32, h as u32, bytes).map(|img| img.save(&path)) {
+                Some(Ok(())) => log::warn!("screenshot saved to {}", path.display()),
+                _ => log::warn!("screenshot could not be saved"),
+            }
+            std::process::exit(0);
+        })));
     }
     ctx.request_repaint();
 }
 
 /// Presses the `CRAFT_SUITE_TEST_KEYS` keys whose frame is `n`.
 fn press_test_keys(n: u32, raw: &mut egui::RawInput) {
-    let Ok(keys) = std::env::var("CRAFT_SUITE_TEST_KEYS") else {
-        return;
-    };
+    let Ok(keys) = std::env::var("CRAFT_SUITE_TEST_KEYS") else { return };
     for item in keys.split(',') {
-        let Some((frame, name)) = item.trim().split_once(':') else {
-            continue;
-        };
+        let Some((frame, name)) = item.trim().split_once(':') else { continue };
         if frame.parse::<u32>().ok() != Some(n) {
             continue;
         }
@@ -72,13 +59,7 @@ fn press_test_keys(n: u32, raw: &mut egui::RawInput) {
         };
         log::warn!("test key {name} ({modifiers:?}) at frame {n}");
         for pressed in [true, false] {
-            raw.events.push(egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed,
-                repeat: false,
-                modifiers,
-            });
+            raw.events.push(egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers });
         }
     }
 }

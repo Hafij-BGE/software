@@ -82,12 +82,7 @@ pub fn guess_delimiter(name: &str, text: &str) -> char {
     }
     let first = text.lines().next().unwrap_or("");
     let count = |c: char| first.matches(c).count();
-    [('\t', count('\t')), (';', count(';')), (',', count(','))]
-        .into_iter()
-        .max_by_key(|(_, n)| *n)
-        .filter(|(_, n)| *n > 0)
-        .map(|(c, _)| c)
-        .unwrap_or(',')
+    [('\t', count('\t')), (';', count(';')), (',', count(','))].into_iter().max_by_key(|(_, n)| *n).filter(|(_, n)| *n > 0).map(|(c, _)| c).unwrap_or(',')
 }
 
 const MISSING: [&str; 9] = ["", "na", "n/a", "nan", "null", "none", "-", ".", "#n/a"];
@@ -106,20 +101,12 @@ pub fn number(cell: &str) -> Option<f64> {
         Some(rest) => (rest.trim(), 0.01),
         None => (t, 1.0),
     };
-    let plain: String = if t.contains(',')
-        && t.split(',')
-            .skip(1)
-            .all(|g| g.len() >= 3 && g[..3].chars().all(|c| c.is_ascii_digit()))
-    {
+    let plain: String = if t.contains(',') && t.split(',').skip(1).all(|g| g.len() >= 3 && g[..3].chars().all(|c| c.is_ascii_digit())) {
         t.replace(',', "")
     } else {
         t.to_string()
     };
-    plain
-        .parse::<f64>()
-        .ok()
-        .filter(|v| v.is_finite())
-        .map(|v| v * scale)
+    plain.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v * scale)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -244,15 +231,9 @@ pub fn summarize(table: &Table) -> Summary {
     // Per column: each row's number (None: missing or not a number), when the column is numeric.
     let mut nums: Vec<Option<Vec<Option<f64>>>> = Vec::new();
     for c in 0..cols {
-        let present: Vec<&str> = table
-            .rows
-            .iter()
-            .map(|r| cell(r, c))
-            .filter(|v| !is_missing(v))
-            .collect();
+        let present: Vec<&str> = table.rows.iter().map(|r| cell(r, c)).filter(|v| !is_missing(v)).collect();
         let parsed: Vec<f64> = present.iter().filter_map(|v| number(v)).collect();
-        let is_numeric =
-            !present.is_empty() && parsed.len() as f64 >= present.len() as f64 * NUMERIC_SHARE;
+        let is_numeric = !present.is_empty() && parsed.len() as f64 >= present.len() as f64 * NUMERIC_SHARE;
         let mut counts: Vec<(String, usize)> = Vec::new();
         if !is_numeric {
             let mut map: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
@@ -270,13 +251,7 @@ pub fn summarize(table: &Table) -> Summary {
             distinct: counts.len(),
             top: counts.into_iter().take(5).collect(),
         });
-        nums.push(is_numeric.then(|| {
-            table
-                .rows
-                .iter()
-                .map(|r| Some(cell(r, c)).filter(|v| !is_missing(v)).and_then(number))
-                .collect()
-        }));
+        nums.push(is_numeric.then(|| table.rows.iter().map(|r| Some(cell(r, c)).filter(|v| !is_missing(v)).and_then(number)).collect()));
     }
 
     let mut comparisons = Vec::new();
@@ -284,40 +259,20 @@ pub fn summarize(table: &Table) -> Summary {
         if gcol.numeric.is_some() || gcol.distinct < 2 || gcol.distinct > MAX_GROUPS {
             continue;
         }
-        let mut levels: Vec<String> = table
-            .rows
-            .iter()
-            .map(|r| cell(r, g).trim().to_string())
-            .filter(|v| !is_missing(v))
-            .collect();
+        let mut levels: Vec<String> = table.rows.iter().map(|r| cell(r, g).trim().to_string()).filter(|v| !is_missing(v)).collect();
         levels.sort();
         levels.dedup();
         for (v, values) in nums.iter().enumerate() {
             let Some(values) = values else { continue };
             let mut groups = Vec::new();
             for level in &levels {
-                let xs: Vec<f64> = table
-                    .rows
-                    .iter()
-                    .zip(values)
-                    .filter(|(r, _)| cell(r, g).trim() == level)
-                    .filter_map(|(_, x)| *x)
-                    .collect();
+                let xs: Vec<f64> = table.rows.iter().zip(values).filter(|(r, _)| cell(r, g).trim() == level).filter_map(|(_, x)| *x).collect();
                 if !xs.is_empty() {
-                    groups.push(Group {
-                        level: level.clone(),
-                        n: xs.len(),
-                        mean: mean(&xs),
-                        sd: sd(&xs),
-                    });
+                    groups.push(Group { level: level.clone(), n: xs.len(), mean: mean(&xs), sd: sd(&xs) });
                 }
             }
             if groups.len() >= 2 && comparisons.len() < MAX_COMPARISONS {
-                comparisons.push(Comparison {
-                    by: gcol.name.clone(),
-                    value: columns[v].name.clone(),
-                    groups,
-                });
+                comparisons.push(Comparison { by: gcol.name.clone(), value: columns[v].name.clone(), groups });
             }
         }
     }
@@ -325,33 +280,17 @@ pub fn summarize(table: &Table) -> Summary {
     let mut correlations = Vec::new();
     for a in 0..cols {
         for b in a + 1..cols {
-            let (Some(xa), Some(xb)) = (&nums[a], &nums[b]) else {
-                continue;
-            };
-            let (x, y): (Vec<f64>, Vec<f64>) = xa
-                .iter()
-                .zip(xb)
-                .filter_map(|(p, q)| Some(((*p)?, (*q)?)))
-                .unzip();
+            let (Some(xa), Some(xb)) = (&nums[a], &nums[b]) else { continue };
+            let (x, y): (Vec<f64>, Vec<f64>) = xa.iter().zip(xb).filter_map(|(p, q)| Some(((*p)?, (*q)?))).unzip();
             if let Some(r) = pearson(&x, &y) {
-                correlations.push(Correlation {
-                    a: columns[a].name.clone(),
-                    b: columns[b].name.clone(),
-                    r,
-                    n: x.len(),
-                });
+                correlations.push(Correlation { a: columns[a].name.clone(), b: columns[b].name.clone(), r, n: x.len() });
             }
         }
     }
     correlations.sort_by(|p, q| q.r.abs().total_cmp(&p.r.abs()));
     correlations.truncate(MAX_CORRELATIONS);
 
-    Summary {
-        rows: table.rows.len(),
-        columns,
-        comparisons,
-        correlations,
-    }
+    Summary { rows: table.rows.len(), columns, comparisons, correlations }
 }
 
 /// A number for people and for the AI: up to 4 significant digits after the point.
@@ -359,19 +298,9 @@ pub fn fmt(v: f64) -> String {
     if v == 0.0 {
         return "0".into();
     }
-    let digits = if v.abs() >= 1000.0 {
-        1
-    } else if v.abs() >= 1.0 {
-        3
-    } else {
-        4
-    };
+    let digits = if v.abs() >= 1000.0 { 1 } else if v.abs() >= 1.0 { 3 } else { 4 };
     let s = format!("{v:.digits$}");
-    let s = if s.contains('.') {
-        s.trim_end_matches('0').trim_end_matches('.').to_string()
-    } else {
-        s
-    };
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
     if s == "-0" { "0".into() } else { s }
 }
 
@@ -398,37 +327,14 @@ impl Summary {
         if !self.comparisons.is_empty() {
             out.push_str("Group comparisons (n, mean ± SD):\n");
             for cmp in &self.comparisons {
-                let g: Vec<String> = cmp
-                    .groups
-                    .iter()
-                    .map(|g| {
-                        format!(
-                            "{}: n={}, {} ± {}",
-                            short(&g.level, 40),
-                            g.n,
-                            fmt(g.mean),
-                            fmt_sd(g.sd)
-                        )
-                    })
-                    .collect();
-                out.push_str(&format!(
-                    "- {} by {}: {}\n",
-                    cmp.value,
-                    cmp.by,
-                    g.join("; ")
-                ));
+                let g: Vec<String> = cmp.groups.iter().map(|g| format!("{}: n={}, {} ± {}", short(&g.level, 40), g.n, fmt(g.mean), fmt_sd(g.sd))).collect();
+                out.push_str(&format!("- {} by {}: {}\n", cmp.value, cmp.by, g.join("; ")));
             }
         }
         if !self.correlations.is_empty() {
             out.push_str("Correlations (Pearson r, pairwise complete rows):\n");
             for c in &self.correlations {
-                out.push_str(&format!(
-                    "- {} vs {}: r={} (n={})\n",
-                    c.a,
-                    c.b,
-                    fmt(c.r),
-                    c.n
-                ));
+                out.push_str(&format!("- {} vs {}: r={} (n={})\n", c.a, c.b, fmt(c.r), c.n));
             }
         }
         out
@@ -436,11 +342,7 @@ impl Summary {
 }
 
 fn short(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        format!("{}…", s.chars().take(max).collect::<String>())
-    }
+    if s.chars().count() <= max { s.to_string() } else { format!("{}…", s.chars().take(max).collect::<String>()) }
 }
 
 #[cfg(test)]
@@ -453,18 +355,8 @@ mod tests {
 
     #[test]
     fn parses_quoted_csv() {
-        let rows = parse_delimited(
-            "a,b\n\"x, y\",\"he said \"\"hi\"\"\"\r\n1,\"two\nlines\"\n",
-            ',',
-        );
-        assert_eq!(
-            rows,
-            vec![
-                vec!["a", "b"],
-                vec!["x, y", "he said \"hi\""],
-                vec!["1", "two\nlines"]
-            ]
-        );
+        let rows = parse_delimited("a,b\n\"x, y\",\"he said \"\"hi\"\"\"\r\n1,\"two\nlines\"\n", ',');
+        assert_eq!(rows, vec![vec!["a", "b"], vec!["x, y", "he said \"hi\""], vec!["1", "two\nlines"]]);
     }
 
     #[test]
@@ -518,11 +410,7 @@ mod tests {
         assert_eq!(s.rows, 5);
         assert!(s.columns[0].numeric.is_none());
         assert_eq!(s.columns[0].distinct, 2);
-        let cmp = s
-            .comparisons
-            .iter()
-            .find(|c| c.by == "group" && c.value == "x")
-            .unwrap();
+        let cmp = s.comparisons.iter().find(|c| c.by == "group" && c.value == "x").unwrap();
         assert_eq!(cmp.groups[0].level, "a");
         assert_eq!(cmp.groups[0].n, 3);
         assert!(close(cmp.groups[0].mean, 2.0));

@@ -24,31 +24,22 @@ fn io(e: impl std::fmt::Display) -> String {
 }
 
 fn arg<'a>(args: &'a Value, name: &str) -> Result<&'a str, String> {
-    args.get(name)
-        .and_then(Value::as_str)
-        .ok_or_else(|| format!("ARGS: missing {name}"))
+    args.get(name).and_then(Value::as_str).ok_or_else(|| format!("ARGS: missing {name}"))
 }
 
 fn name_of(p: &Path) -> String {
-    p.file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default()
+    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 const MARKDOWN: &[&str] = &["md", "markdown", "mdown", "mkd", "txt"];
 
 fn markdown_filter(d: rfd::FileDialog) -> rfd::FileDialog {
-    d.add_filter("Markdown", MARKDOWN)
-        .add_filter("All files", &["*"])
+    d.add_filter("Markdown", MARKDOWN).add_filter("All files", &["*"])
 }
 
 /// The folder a dialog starts in: the open document's.
 fn start_dir(tab: &Shared) -> Option<PathBuf> {
-    tab.lock()
-        .path
-        .as_ref()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
-        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+    tab.lock().path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)).or_else(|| std::env::var_os("HOME").map(PathBuf::from))
 }
 
 /// The largest document or picture the page is handed whole.
@@ -77,39 +68,21 @@ fn plain(path: &Path) -> bool {
 /// chose), or else a Markdown file outside hidden folders, as the page's recent files are. So
 /// script that got into the page still can't reach the user's other files.
 fn allowed(tab: &Shared, path: &Path) -> Result<(), String> {
-    let chosen = !path
-        .components()
-        .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
+    let chosen = !path.components().any(|c| matches!(c, Component::CurDir | Component::ParentDir))
         && tab.lock().granted.iter().any(|g| path.starts_with(g));
-    let markdown = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| MARKDOWN.contains(&e.to_ascii_lowercase().as_str()));
+    let markdown = path.extension().and_then(|e| e.to_str()).is_some_and(|e| MARKDOWN.contains(&e.to_ascii_lowercase().as_str()));
     if chosen || (plain(path) && markdown) {
         Ok(())
     } else {
-        Err(format!(
-            "BLOCKED: {} wasn't opened in Markd",
-            path.display()
-        ))
+        Err(format!("BLOCKED: {} wasn't opened in Markd", path.display()))
     }
 }
 
 /// A folder the page may list or add a document to: one the user chose, or one outside hidden
 /// folders.
 fn allowed_dir(tab: &Shared, dir: &Path) -> Result<(), String> {
-    let chosen = !dir
-        .components()
-        .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
-        && tab.lock().granted.iter().any(|g| dir.starts_with(g));
-    if chosen || plain(dir) {
-        Ok(())
-    } else {
-        Err(format!(
-            "BLOCKED: {} isn't a folder Markd opened",
-            dir.display()
-        ))
-    }
+    let chosen = !dir.components().any(|c| matches!(c, Component::CurDir | Component::ParentDir)) && tab.lock().granted.iter().any(|g| dir.starts_with(g));
+    if chosen || plain(dir) { Ok(()) } else { Err(format!("BLOCKED: {} isn't a folder Markd opened", dir.display())) }
 }
 
 fn grant(tab: &Shared, path: &Path) {
@@ -127,9 +100,7 @@ fn read_document(path: &Path) -> Reply {
 }
 
 fn decode(args: &Value) -> Result<Vec<u8>, String> {
-    base64::engine::general_purpose::STANDARD
-        .decode(arg(args, "base64")?.as_bytes())
-        .map_err(|e| format!("ARGS: {e}"))
+    base64::engine::general_purpose::STANDARD.decode(arg(args, "base64")?.as_bytes()).map_err(|e| format!("ARGS: {e}"))
 }
 
 /// `name` in `dir`, or `name-2`, `name-3`… when that's taken.
@@ -139,18 +110,9 @@ fn free_name(dir: &Path, name: &str) -> PathBuf {
         return first;
     }
     let p = Path::new(name);
-    let stem = p
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default();
-    let ext = p
-        .extension()
-        .map(|e| format!(".{}", e.to_string_lossy()))
-        .unwrap_or_default();
-    (2..)
-        .map(|n| dir.join(format!("{stem}-{n}{ext}")))
-        .find(|p| !p.exists())
-        .unwrap_or(first)
+    let stem = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let ext = p.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (2..).map(|n| dir.join(format!("{stem}-{n}{ext}"))).find(|p| !p.exists()).unwrap_or(first)
 }
 
 pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
@@ -187,13 +149,7 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
             Ok(json!(true))
         }
         "createDocument" => {
-            let mut d = markdown_filter(
-                rfd::FileDialog::new().set_title("Save As").set_file_name(
-                    args.get("name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("Untitled.md"),
-                ),
-            );
+            let mut d = markdown_filter(rfd::FileDialog::new().set_title("Save As").set_file_name(args.get("name").and_then(Value::as_str).unwrap_or("Untitled.md")));
             if let Some(dir) = start_dir(tab) {
                 d = d.set_directory(dir);
             }
@@ -203,13 +159,8 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
         }
         "saveFileAs" => {
             let name = args.get("name").and_then(Value::as_str).unwrap_or("export");
-            let ext = Path::new(name)
-                .extension()
-                .map(|e| e.to_string_lossy().to_string())
-                .unwrap_or_default();
-            let mut d = rfd::FileDialog::new()
-                .set_title("Export")
-                .set_file_name(name);
+            let ext = Path::new(name).extension().map(|e| e.to_string_lossy().to_string()).unwrap_or_default();
+            let mut d = rfd::FileDialog::new().set_title("Export").set_file_name(name);
             if !ext.is_empty() {
                 d = d.add_filter(ext.to_uppercase(), &[ext.as_str()]);
             }
@@ -261,11 +212,7 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
             allowed_dir(tab, &dir)?;
             let name = arg(args, "name")?;
             let mut parts = Path::new(name).components();
-            if !matches!(
-                (parts.next(), parts.next()),
-                (Some(Component::Normal(_)), None)
-            ) || name.starts_with('.')
-            {
+            if !matches!((parts.next(), parts.next()), (Some(Component::Normal(_)), None)) || name.starts_with('.') {
                 return Err("ARGS: not a file name".into());
             }
             let path = free_name(&dir, name);
@@ -288,30 +235,19 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
             if tab.lock().path.as_deref() != Some(doc.as_path()) {
                 return Err("BLOCKED: not the open document".into());
             }
-            let folder = doc
-                .parent()
-                .ok_or_else(|| "IO: the document has no folder".to_string())?;
+            let folder = doc.parent().ok_or_else(|| "IO: the document has no folder".to_string())?;
             let relative = arg(args, "path")?;
-            if Path::new(relative)
-                .components()
-                .any(|c| !matches!(c, std::path::Component::Normal(_)))
-            {
+            if Path::new(relative).components().any(|c| !matches!(c, std::path::Component::Normal(_))) {
                 return Err("ARGS: not a path inside the document's folder".into());
             }
             let target = folder.join(relative);
             if !super::is_media(&target) {
-                return Err(
-                    "BLOCKED: only pictures and media are saved beside the document".into(),
-                );
+                return Err("BLOCKED: only pictures and media are saved beside the document".into());
             }
             if let Some(parent) = target.parent() {
                 std::fs::create_dir_all(parent).map_err(io)?;
                 // Not out through a link in the document's folder.
-                let inside = parent
-                    .canonicalize()
-                    .ok()
-                    .zip(folder.canonicalize().ok())
-                    .is_some_and(|(p, f)| p.starts_with(f));
+                let inside = parent.canonicalize().ok().zip(folder.canonicalize().ok()).is_some_and(|(p, f)| p.starts_with(f));
                 if !inside {
                     return Err("ARGS: not a path inside the document's folder".into());
                 }
@@ -321,55 +257,29 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
                 _ => target,
             };
             std::fs::write(&target, decode(args)?).map_err(io)?;
-            let rel = target
-                .strip_prefix(folder)
-                .unwrap_or(&target)
-                .to_string_lossy()
-                .replace('\\', "/");
+            let rel = target.strip_prefix(folder).unwrap_or(&target).to_string_lossy().replace('\\', "/");
             Ok(json!({ "path": rel }))
         }
         "pickImage" => {
-            let mut d = rfd::FileDialog::new()
-                .set_title("Insert picture")
-                .add_filter(
-                    "Pictures",
-                    &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"],
-                );
+            let mut d = rfd::FileDialog::new().set_title("Insert picture").add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"]);
             if let Some(dir) = start_dir(tab) {
                 d = d.set_directory(dir);
             }
             let path = d.pick_file().ok_or_else(cancelled)?;
             let bytes = read_limited(&path)?;
-            Ok(
-                json!({ "mime": super::mime_of(&path), "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }),
-            )
+            Ok(json!({ "mime": super::mime_of(&path), "base64": base64::engine::general_purpose::STANDARD.encode(bytes) }))
         }
         "printHtml" => {
-            let job = args
-                .get("jobName")
-                .and_then(Value::as_str)
-                .unwrap_or("Markd");
+            let job = args.get("jobName").and_then(Value::as_str).unwrap_or("Markd");
             if !super::host::PDF_DIRECT {
                 // Printed from the browser instead ("Save as PDF" there).
-                let safe: String = job
-                    .chars()
-                    .map(|c| {
-                        if c.is_alphanumeric() || c == '-' || c == '_' {
-                            c
-                        } else {
-                            '_'
-                        }
-                    })
-                    .collect();
+                let safe: String = job.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
                 let file = std::env::temp_dir().join(format!("markd-{safe}.html"));
                 std::fs::write(&file, arg(args, "html")?).map_err(io)?;
                 crate::system::open(&file);
                 return Ok(json!(true));
             }
-            let mut d = rfd::FileDialog::new()
-                .set_title("Export PDF")
-                .set_file_name(format!("{job}.pdf"))
-                .add_filter("PDF", &["pdf"]);
+            let mut d = rfd::FileDialog::new().set_title("Export PDF").set_file_name(format!("{job}.pdf")).add_filter("PDF", &["pdf"]);
             if let Some(dir) = start_dir(tab) {
                 d = d.set_directory(dir);
             }
@@ -381,10 +291,7 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
         "openExternal" => {
             let url = arg(args, "url")?;
             let lower = url.to_ascii_lowercase();
-            if !(lower.starts_with("http://")
-                || lower.starts_with("https://")
-                || lower.starts_with("mailto:"))
-            {
+            if !(lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")) {
                 return Err("BLOCKED: Only web and mail links can be opened".into());
             }
             crate::system::open(url);
@@ -394,9 +301,7 @@ pub fn call(tab: &Arc<Shared>, method: &str, args: &Value) -> Reply {
         "share" => {
             let path = PathBuf::from(arg(args, "uri")?);
             allowed(tab, &path)?;
-            let Some(dir) = path.parent().filter(|d| d.is_dir()) else {
-                return Err("IO: the document has no folder".into());
-            };
+            let Some(dir) = path.parent().filter(|d| d.is_dir()) else { return Err("IO: the document has no folder".into()) };
             crate::system::open(dir);
             Ok(json!(true))
         }

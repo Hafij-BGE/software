@@ -57,19 +57,13 @@ pub fn installed_dir() -> Option<&'static Path> {
         if let Some(d) = std::env::var_os("CRAFT_SUITE_TEMPLATES") {
             candidates.push(PathBuf::from(d));
         }
-        if let Some(exe_dir) = std::env::current_exe()
-            .ok()
-            .and_then(|e| e.parent().map(Path::to_path_buf))
-        {
+        if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
             candidates.push(exe_dir.join("templates"));
             candidates.push(exe_dir.join("../share/craft-suite/templates"));
         }
         candidates.push(PathBuf::from("/usr/share/craft-suite/templates"));
         candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../templates"));
-        candidates
-            .into_iter()
-            .find(|d| d.join("index.json").is_file())
-            .and_then(|d| d.canonicalize().ok())
+        candidates.into_iter().find(|d| d.join("index.json").is_file()).and_then(|d| d.canonicalize().ok())
     })
     .as_deref()
 }
@@ -98,9 +92,7 @@ pub fn scan() -> Vec<Template> {
             Ok(index) => {
                 for e in index.templates {
                     let path = dir.join(&e.file);
-                    let Some(kind) = path.to_str().and_then(Kind::for_path) else {
-                        continue;
-                    };
+                    let Some(kind) = path.to_str().and_then(Kind::for_path) else { continue };
                     if !path.is_file() {
                         continue;
                     }
@@ -111,14 +103,7 @@ pub fn scan() -> Vec<Template> {
                         (None, None) => None,
                     };
                     let thumbnail = e.thumbnail.map(|t| dir.join(t)).filter(|t| t.is_file());
-                    out.push(Template {
-                        path,
-                        title: e.title,
-                        category: e.category,
-                        kind,
-                        thumbnail,
-                        credit,
-                    });
+                    out.push(Template { path, title: e.title, category: e.category, kind, thumbnail, credit });
                 }
             }
             Err(e) => log::warn!("{}: {e}", dir.join("index.json").display()),
@@ -135,9 +120,7 @@ pub fn scan() -> Vec<Template> {
 
 /// Your own templates under `dir`, a few folders deep.
 fn collect(dir: &Path, depth: usize, out: &mut Vec<Template>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -146,27 +129,15 @@ fn collect(dir: &Path, depth: usize, out: &mut Vec<Template>) {
             }
             continue;
         }
-        let Some(kind) = path.to_str().and_then(Kind::for_path) else {
-            continue;
-        };
+        let Some(kind) = path.to_str().and_then(Kind::for_path) else { continue };
         let thumbnail = Some(path.with_extension("png")).filter(|t| t.is_file());
-        out.push(Template {
-            title: title_of(&path),
-            path,
-            category: MY_TEMPLATES.into(),
-            kind,
-            thumbnail,
-            credit: None,
-        });
+        out.push(Template { title: title_of(&path), path, category: MY_TEMPLATES.into(), kind, thumbnail, credit: None });
     }
 }
 
 /// "quarterly-report.docx" → "Quarterly report".
 fn title_of(path: &Path) -> String {
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().replace(['-', '_'], " "))
-        .unwrap_or_default();
+    let stem = path.file_stem().map(|s| s.to_string_lossy().replace(['-', '_'], " ")).unwrap_or_default();
     let mut chars = stem.trim().chars();
     match chars.next() {
         Some(c) => c.to_uppercase().chain(chars).collect(),
@@ -198,8 +169,7 @@ impl Library {
             .or_insert_with(|| {
                 let bytes = std::fs::read(path).ok()?;
                 let (w, h, rgba) = crate::app::decode_png(&bytes)?;
-                let image =
-                    egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
+                let image = egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba);
                 Some(ctx.load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR))
             })
             .clone()
@@ -212,10 +182,7 @@ mod tests {
 
     #[test]
     fn titles_come_from_file_names() {
-        assert_eq!(
-            title_of(Path::new("/x/quarterly-report.docx")),
-            "Quarterly report"
-        );
+        assert_eq!(title_of(Path::new("/x/quarterly-report.docx")), "Quarterly report");
         assert_eq!(title_of(Path::new("budget_2026.xlsx")), "Budget 2026");
         assert_eq!(title_of(Path::new(".pptx")), ".pptx");
     }
@@ -223,17 +190,11 @@ mod tests {
     #[test]
     fn the_repository_index_lists_existing_files() {
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../templates");
-        let Ok(text) = std::fs::read_to_string(dir.join("index.json")) else {
-            return;
-        };
+        let Ok(text) = std::fs::read_to_string(dir.join("index.json")) else { return };
         let index: Index = serde_json::from_str(&text).expect("index.json parses");
         for e in index.templates {
             assert!(dir.join(&e.file).is_file(), "{} is missing", e.file);
-            assert!(
-                Kind::for_path(&e.file).is_some(),
-                "{} isn't a file the suite opens",
-                e.file
-            );
+            assert!(Kind::for_path(&e.file).is_some(), "{} isn't a file the suite opens", e.file);
             assert!(e.license.is_some(), "{} has no licence", e.file);
         }
     }
