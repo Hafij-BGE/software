@@ -15,7 +15,12 @@ pub enum TabPosition {
 }
 
 impl TabPosition {
-    pub const ALL: [TabPosition; 4] = [TabPosition::Top, TabPosition::Bottom, TabPosition::Left, TabPosition::Right];
+    pub const ALL: [TabPosition; 4] = [
+        TabPosition::Top,
+        TabPosition::Bottom,
+        TabPosition::Left,
+        TabPosition::Right,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             TabPosition::Top => "Top",
@@ -65,7 +70,12 @@ pub enum ColorStyle {
 }
 
 impl ColorStyle {
-    pub const ALL: [ColorStyle; 4] = [ColorStyle::Stripe, ColorStyle::Tint, ColorStyle::Solid, ColorStyle::Plain];
+    pub const ALL: [ColorStyle; 4] = [
+        ColorStyle::Stripe,
+        ColorStyle::Tint,
+        ColorStyle::Solid,
+        ColorStyle::Plain,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             ColorStyle::Stripe => "Stripe",
@@ -84,7 +94,11 @@ pub enum CloseButtons {
 }
 
 impl CloseButtons {
-    pub const ALL: [CloseButtons; 3] = [CloseButtons::Always, CloseButtons::ActiveTab, CloseButtons::Never];
+    pub const ALL: [CloseButtons; 3] = [
+        CloseButtons::Always,
+        CloseButtons::ActiveTab,
+        CloseButtons::Never,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             CloseButtons::Always => "On every tab",
@@ -165,7 +179,14 @@ pub enum Logo {
 }
 
 impl Logo {
-    pub const ALL: [Logo; 6] = [Logo::Classic, Logo::Tiles, Logo::Ring, Logo::Sheets, Logo::Stack, Logo::Page];
+    pub const ALL: [Logo; 6] = [
+        Logo::Classic,
+        Logo::Tiles,
+        Logo::Ring,
+        Logo::Sheets,
+        Logo::Stack,
+        Logo::Page,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -216,7 +237,10 @@ pub struct Rgb(pub [u8; 3]);
 
 impl Serialize for Rgb {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&format!("#{:02x}{:02x}{:02x}", self.0[0], self.0[1], self.0[2]))
+        s.serialize_str(&format!(
+            "#{:02x}{:02x}{:02x}",
+            self.0[0], self.0[1], self.0[2]
+        ))
     }
 }
 
@@ -224,10 +248,15 @@ impl<'de> Deserialize<'de> for Rgb {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
         let hex = s.trim_start_matches('#');
-        let byte = |i: usize| hex.get(i..i + 2).and_then(|h| u8::from_str_radix(h, 16).ok());
+        let byte = |i: usize| {
+            hex.get(i..i + 2)
+                .and_then(|h| u8::from_str_radix(h, 16).ok())
+        };
         match (hex.len(), byte(0), byte(2), byte(4)) {
             (6, Some(r), Some(g), Some(b)) => Ok(Rgb([r, g, b])),
-            _ => Err(serde::de::Error::custom(format!("not a #rrggbb colour: {s}"))),
+            _ => Err(serde::de::Error::custom(format!(
+                "not a #rrggbb colour: {s}"
+            ))),
         }
     }
 }
@@ -313,6 +342,8 @@ pub struct Settings {
     pub ctrl_n_new_tab: bool,
     /// A bar over a document whose fonts aren't installed, offering to install them (src/fontbar.rs).
     pub font_notice: bool,
+    /// The introduction (src/intro.rs) was shown; it opens on the first start until then.
+    pub intro_seen: bool,
 
     // ---- remembered
     pub recent: Vec<String>,
@@ -365,6 +396,7 @@ impl Default for Settings {
             new_tab_opens: NewTabOpens::Home,
             reuse_blank_tab: true,
             font_notice: true,
+            intro_seen: false,
             restore_tabs: true,
             single_window: true,
             middle_click_closes: true,
@@ -402,7 +434,10 @@ impl Settings {
 
     /// Position of `kind` in the app order (Home and Settings pages sort last).
     pub fn rank(&self, kind: Kind) -> usize {
-        self.app_order.iter().position(|k| *k == kind).unwrap_or(usize::MAX)
+        self.app_order
+            .iter()
+            .position(|k| *k == kind)
+            .unwrap_or(usize::MAX)
     }
 
     /// Repairs an app order from an old or hand-edited file: every app exactly once.
@@ -430,7 +465,11 @@ impl Settings {
     pub fn load() -> Settings {
         let mut s = path()
             .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice::<Settings>(&b).map_err(|e| log::warn!("settings.json: {e}")).ok())
+            .and_then(|b| {
+                serde_json::from_slice::<Settings>(&b)
+                    .map_err(|e| log::warn!("settings.json: {e}"))
+                    .ok()
+            })
             .unwrap_or_default();
         s.sanitize();
         s
@@ -466,7 +505,9 @@ pub fn no_prefs() -> bool {
 pub fn config_dir() -> Option<std::path::PathBuf> {
     // Windows: %APPDATA% (C:\Users\<you>\AppData\Roaming), as WordCraft keeps its settings.
     if cfg!(windows) {
-        return std::env::var_os("APPDATA").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        return std::env::var_os("APPDATA")
+            .filter(|d| !d.is_empty())
+            .map(std::path::PathBuf::from);
     }
     std::env::var_os("XDG_CONFIG_HOME")
         .filter(|d| !d.is_empty())

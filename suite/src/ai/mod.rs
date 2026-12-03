@@ -21,6 +21,8 @@ mod context;
 mod keys;
 mod markdown;
 mod panel;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub mod read_aloud;
 mod router;
 mod settings_ui;
 mod stats;
@@ -32,7 +34,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-pub use panel::{BUTTON_W, bar_button, panel};
+pub use panel::{BUTTON_W, bar_button, float_bar, panel, send_selection};
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use panel::{reading_pill, toggle_read};
 pub use settings_ui::settings_card;
 
 use crate::app::{Content, SuiteApp};
@@ -71,7 +75,16 @@ pub struct Msg {
 
 impl Msg {
     pub fn new(role: Role, text: impl Into<String>) -> Msg {
-        Msg { role, text: text.into(), meta: None, notes: Vec::new(), steps: Vec::new(), refused: Vec::new(), applied: None, stats: None }
+        Msg {
+            role,
+            text: text.into(),
+            meta: None,
+            notes: Vec::new(),
+            steps: Vec::new(),
+            refused: Vec::new(),
+            applied: None,
+            stats: None,
+        }
     }
 }
 
@@ -88,8 +101,22 @@ pub struct Chat {
     pub scroll: bool,
 }
 
+/// The floating Ask AI bar, shown by the pointer after a mouse selection in tab `tab`.
+pub struct Float {
+    pub at: egui::Pos2,
+    pub tab: u64,
+    /// Where it was drawn last pass (a press there doesn't put it away).
+    pub rect: Option<egui::Rect>,
+}
+
 pub struct Ai {
     pub config: Config,
+    /// The floating bar, and a selection check waiting a pass or two after a mouse release.
+    pub float: Option<Float>,
+    pub float_check: Option<(egui::Pos2, u64, u8)>,
+    /// Read aloud (Piper), from the floating bar.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub reader: read_aloud::Reader,
     saved: Config,
     pub keys: keys::Keys,
     pub open: bool,
@@ -112,8 +139,16 @@ impl Ai {
     pub fn new() -> Ai {
         let config = Config::load();
         let (tx, rx) = channel();
-        let keys = if config.enabled || !config.channels.is_empty() { keys::Keys::start() } else { keys::Keys::start_idle() };
+        let keys = if config.enabled || !config.channels.is_empty() {
+            keys::Keys::start()
+        } else {
+            keys::Keys::start_idle()
+        };
         Ai {
+            float: None,
+            float_check: None,
+            #[cfg(all(unix, not(target_os = "macos")))]
+            reader: read_aloud::Reader::default(),
             saved: config.clone(),
             config,
             keys,
@@ -133,7 +168,15 @@ impl Ai {
 
     pub fn chat(&mut self, id: u64, kind: Kind) -> &mut Chat {
         let private = self.config.private;
-        let chat = self.chats.entry(id).or_insert_with(|| Chat { kind, msgs: Vec::new(), input: String::new(), pending: None, private, data: None, scroll: false });
+        let chat = self.chats.entry(id).or_insert_with(|| Chat {
+            kind,
+            msgs: Vec::new(),
+            input: String::new(),
+            pending: None,
+            private,
+            data: None,
+            scroll: false,
+        });
         chat.kind = kind;
         chat
     }
@@ -150,7 +193,13 @@ impl Ai {
 
     fn handle(&mut self, e: Event) {
         match e {
-            Event::Answer { chat, text, provider, model, notes } => {
+            Event::Answer {
+                chat,
+                text,
+                provider,
+                model,
+                notes,
+            } => {
                 if let Some(c) = self.chats.get_mut(&chat) {
                     c.pending = None;
                     let (text, steps, refused) = context::split_steps(c.kind, &text);
@@ -163,7 +212,11 @@ impl Ai {
                     c.scroll = true;
                 }
             }
-            Event::Failed { chat, message, notes } => {
+            Event::Failed {
+                chat,
+                message,
+                notes,
+            } => {
                 if let Some(c) = self.chats.get_mut(&chat) {
                     c.pending = None;
                     let mut m = Msg::new(Role::Error, message);
@@ -185,7 +238,15 @@ impl Ai {
                     && let Some(ch) = self.config.channels.iter_mut().find(|c| c.id == channel)
                     && ch.model.trim().is_empty()
                 {
-                    let pick = list.iter().find(|m| m.contains("flash") && !m.contains("lite") && !m.contains("image") && !m.contains("preview")).or(list.first());
+                    let pick = list
+                        .iter()
+                        .find(|m| {
+                            m.contains("flash")
+                                && !m.contains("lite")
+                                && !m.contains("image")
+                                && !m.contains("preview")
+                        })
+                        .or(list.first());
                     if let Some(m) = pick {
                         ch.model = m.clone();
                     }
@@ -199,7 +260,9 @@ impl Ai {
     }
 
     pub fn find_models(&mut self, ctx: &egui::Context, id: &str) {
-        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else { return };
+        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
         let key = self.keys.get(id).unwrap_or("").to_string();
         self.finding.insert(id.to_string());
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
@@ -207,9 +270,12 @@ impl Ai {
     }
 
     pub fn test(&mut self, ctx: &egui::Context, id: &str) {
-        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else { return };
+        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
         let Some(key) = self.keys.get(id).map(str::to_string) else {
-            self.tests.insert(id.to_string(), Some(Err("Add the key first.".into())));
+            self.tests
+                .insert(id.to_string(), Some(Err("Add the key first.".into())));
             return;
         };
         self.tests.insert(id.to_string(), None);
@@ -229,7 +295,10 @@ impl Ai {
         self.models.clear();
         self.tests.clear();
         self.key_edit.clear();
-        self.config = Config { enabled: false, ..Config::default() };
+        self.config = Config {
+            enabled: false,
+            ..Config::default()
+        };
         self.open = false;
         Config::delete_file();
         self.saved = self.config.clone();

@@ -15,7 +15,10 @@ const UPDATER: &str = "/usr/bin/craft-suite-update";
 /// program's own folder on Windows.
 fn share_dir() -> std::path::PathBuf {
     if cfg!(windows) {
-        std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_default()
+        std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .unwrap_or_default()
     } else {
         std::path::PathBuf::from(SHARE_DIR)
     }
@@ -56,7 +59,10 @@ pub struct Updater {
 
 impl Updater {
     pub fn new() -> Updater {
-        Updater { status: Status::Idle, pending: None }
+        Updater {
+            status: Status::Idle,
+            pending: None,
+        }
     }
 
     /// Picks up a finished check or install.
@@ -74,24 +80,46 @@ impl Updater {
         }
         let (tx, rx) = channel();
         let ctx = ctx.clone();
-        self.status = if install { Status::Installing } else { Status::Checking };
+        self.status = if install {
+            Status::Installing
+        } else {
+            Status::Checking
+        };
         self.pending = Some(rx);
         std::thread::spawn(move || {
-            let args: &[&str] = if install { &["--install", "--yes"] } else { &["--check"] };
-            let status = match Command::new(UPDATER).args(args).stdin(Stdio::null()).output() {
+            let args: &[&str] = if install {
+                &["--install", "--yes"]
+            } else {
+                &["--check"]
+            };
+            let status = match Command::new(UPDATER)
+                .args(args)
+                .stdin(Stdio::null())
+                .output()
+            {
                 Err(e) => Status::Failed(format!("could not run {UPDATER}: {e}")),
                 Ok(out) => {
                     let stdout = String::from_utf8_lossy(&out.stdout);
-                    let words: Vec<&str> = stdout.lines().last().unwrap_or("").split_whitespace().collect();
+                    let words: Vec<&str> = stdout
+                        .lines()
+                        .last()
+                        .unwrap_or("")
+                        .split_whitespace()
+                        .collect();
                     match (out.status.code(), words.as_slice()) {
                         (Some(0), ["up-to-date", v, ..]) => Status::UpToDate(v.to_string()),
                         (Some(0), ["installed", v, ..]) => Status::Installed(v.to_string()),
-                        (Some(10), ["available", current, latest, ..]) => {
-                            Status::Available { current: current.to_string(), latest: latest.to_string() }
-                        }
+                        (Some(10), ["available", current, latest, ..]) => Status::Available {
+                            current: current.to_string(),
+                            latest: latest.to_string(),
+                        },
                         _ => {
                             let err = String::from_utf8_lossy(&out.stderr);
-                            let msg = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("the updater failed");
+                            let msg = err
+                                .lines()
+                                .rev()
+                                .find(|l| !l.trim().is_empty())
+                                .unwrap_or("the updater failed");
                             Status::Failed(msg.trim().to_string())
                         }
                     }
@@ -106,7 +134,10 @@ impl Updater {
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         if cfg!(windows) {
             if let Some(url) = option_env!("CRAFT_SUITE_RELEASES_URL")
-                && ui.button("Get updates").on_hover_text("Open the Releases page: download and run the newest installer").clicked()
+                && ui
+                    .button("Get updates")
+                    .on_hover_text("Open the Releases page: download and run the newest installer")
+                    .clicked()
             {
                 crate::system::open(url);
             }
@@ -138,8 +169,15 @@ impl Updater {
                 }
             }
             let install = matches!(self.status, Status::Available { .. });
-            let label = if install { "Install update" } else { "Check for updates" };
-            if ui.add_enabled(!self.status.busy(), egui::Button::new(label)).clicked() {
+            let label = if install {
+                "Install update"
+            } else {
+                "Check for updates"
+            };
+            if ui
+                .add_enabled(!self.status.busy(), egui::Button::new(label))
+                .clicked()
+            {
                 self.start(ui.ctx(), install);
             }
         });

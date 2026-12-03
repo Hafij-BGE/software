@@ -62,7 +62,9 @@ impl Kind {
     pub fn from_cli(name: &str) -> Option<Kind> {
         match name.to_ascii_lowercase().as_str() {
             "word" | "wordcraft" | "document" | "doc" | "docx" => Some(Kind::Word),
-            "deck" | "deckcraft" | "slide" | "presentation" | "slides" | "ppt" | "pptx" => Some(Kind::Deck),
+            "deck" | "deckcraft" | "slide" | "presentation" | "slides" | "ppt" | "pptx" => {
+                Some(Kind::Deck)
+            }
             "grid" | "gridcraft" | "spreadsheet" | "sheet" | "excel" | "xlsx" => Some(Kind::Grid),
             "mark" | "markd" | "markdown" | "md" if Kind::Mark.is_app() => Some(Kind::Mark),
             "home" => Some(Kind::Home),
@@ -76,9 +78,15 @@ impl Kind {
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
             #[cfg(feature = "markd")]
-            Kind::Word => &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "tex", "html", "htm", "txt"],
+            Kind::Word => &[
+                "docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "tex", "html", "htm",
+                "txt",
+            ],
             #[cfg(not(feature = "markd"))]
-            Kind::Word => &["docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "md", "markdown", "tex", "html", "htm", "txt"],
+            Kind::Word => &[
+                "docx", "docm", "dotx", "dotm", "doc", "dot", "odt", "rtf", "md", "markdown",
+                "tex", "html", "htm", "txt",
+            ],
             Kind::Deck => &["pptx", "potx", "ppsx", "deckcraft"],
             Kind::Grid => &["xlsx", "xlsm", "xlsb", "ods", "csv", "tsv"],
             Kind::Mark if Kind::Mark.is_app() => &["md", "markdown", "mdown", "mkd"],
@@ -88,8 +96,13 @@ impl Kind {
 
     /// The app that opens `path`, by its extension.
     pub fn for_path(path: &str) -> Option<Kind> {
-        let ext = std::path::Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
-        Kind::APPS.into_iter().find(|k| k.extensions().contains(&ext.as_str()))
+        let ext = std::path::Path::new(path)
+            .extension()?
+            .to_str()?
+            .to_ascii_lowercase();
+        Kind::APPS
+            .into_iter()
+            .find(|k| k.extensions().contains(&ext.as_str()))
     }
 
     pub fn icon_png(self) -> &'static [u8] {
@@ -97,8 +110,12 @@ impl Kind {
             Kind::Word => include_bytes!("../../assets/hicolor/64x64/apps/craft-suite-word.png"),
             Kind::Deck => include_bytes!("../../assets/hicolor/64x64/apps/craft-suite-slide.png"),
             Kind::Grid => include_bytes!("../../assets/hicolor/64x64/apps/craft-suite-sheet.png"),
-            Kind::Mark => include_bytes!("../../upstream/markd/packages/desktop/build/icons/64x64/marktext.png"),
-            Kind::Home | Kind::Settings => include_bytes!("../../assets/hicolor/64x64/apps/craft-suite.png"),
+            Kind::Mark => include_bytes!(
+                "../../upstream/markd/packages/desktop/build/icons/64x64/marktext.png"
+            ),
+            Kind::Home | Kind::Settings => {
+                include_bytes!("../../assets/hicolor/64x64/apps/craft-suite.png")
+            }
         }
     }
 
@@ -107,8 +124,12 @@ impl Kind {
             Kind::Word => include_bytes!("../../assets/hicolor/128x128/apps/craft-suite-word.png"),
             Kind::Deck => include_bytes!("../../assets/hicolor/128x128/apps/craft-suite-slide.png"),
             Kind::Grid => include_bytes!("../../assets/hicolor/128x128/apps/craft-suite-sheet.png"),
-            Kind::Mark => include_bytes!("../../upstream/markd/packages/desktop/build/icons/128x128/marktext.png"),
-            Kind::Home | Kind::Settings => include_bytes!("../../assets/hicolor/128x128/apps/craft-suite.png"),
+            Kind::Mark => include_bytes!(
+                "../../upstream/markd/packages/desktop/build/icons/128x128/marktext.png"
+            ),
+            Kind::Home | Kind::Settings => {
+                include_bytes!("../../assets/hicolor/128x128/apps/craft-suite.png")
+            }
         }
     }
 }

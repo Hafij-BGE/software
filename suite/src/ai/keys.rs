@@ -23,7 +23,11 @@ impl Backend {
     pub fn label(self) -> String {
         match self {
             Backend::Keyring => {
-                if cfg!(windows) { "Windows Credential Manager".into() } else { "the system keyring (Secret Service)".into() }
+                if cfg!(windows) {
+                    "Windows Credential Manager".into()
+                } else {
+                    "the system keyring (Secret Service)".into()
+                }
             }
             Backend::File => match file_path() {
                 Some(p) => format!("a private file, {} (no system keyring found)", p.display()),
@@ -56,7 +60,11 @@ pub struct Keys {
 }
 
 fn file_path() -> Option<std::path::PathBuf> {
-    Some(crate::settings::config_dir()?.join("craft-suite").join("ai-keys.json"))
+    Some(
+        crate::settings::config_dir()?
+            .join("craft-suite")
+            .join("ai-keys.json"),
+    )
 }
 
 fn init_store() -> bool {
@@ -64,12 +72,15 @@ fn init_store() -> bool {
     static READY: OnceLock<bool> = OnceLock::new();
     *READY.get_or_init(|| {
         #[cfg(all(unix, not(target_os = "macos")))]
-        let store = zbus_secret_service_keyring_store::Store::new().map(|s| s as std::sync::Arc<keyring_core::CredentialStore>);
+        let store = zbus_secret_service_keyring_store::Store::new()
+            .map(|s| s as std::sync::Arc<keyring_core::CredentialStore>);
         #[cfg(target_os = "windows")]
-        let store = windows_native_keyring_store::Store::new().map(|s| s as std::sync::Arc<keyring_core::CredentialStore>);
+        let store = windows_native_keyring_store::Store::new()
+            .map(|s| s as std::sync::Arc<keyring_core::CredentialStore>);
         #[cfg(not(any(all(unix, not(target_os = "macos")), target_os = "windows")))]
-        let store: keyring_core::Result<std::sync::Arc<keyring_core::CredentialStore>> =
-            Err(keyring_core::Error::NotSupportedByStore("no keyring on this system".into()));
+        let store: keyring_core::Result<std::sync::Arc<keyring_core::CredentialStore>> = Err(
+            keyring_core::Error::NotSupportedByStore("no keyring on this system".into()),
+        );
         match store {
             Ok(s) => {
                 keyring_core::set_default_store(s);
@@ -127,11 +138,18 @@ fn write_file(map: &HashMap<String, String>) -> Result<(), String> {
 fn load() -> Result<(Backend, HashMap<String, String>), String> {
     if let Some(e) = entry() {
         match e.get_password() {
-            Ok(json) => return Ok((Backend::Keyring, serde_json::from_str(&json).unwrap_or_default())),
+            Ok(json) => {
+                return Ok((
+                    Backend::Keyring,
+                    serde_json::from_str(&json).unwrap_or_default(),
+                ));
+            }
             Err(keyring_core::Error::NoEntry) => {
                 let from_file = read_file().unwrap_or_default();
                 if !from_file.is_empty() {
-                    if e.set_password(&serde_json::to_string(&from_file).unwrap_or_default()).is_ok() {
+                    if e.set_password(&serde_json::to_string(&from_file).unwrap_or_default())
+                        .is_ok()
+                    {
                         let _ = write_file(&HashMap::new());
                     } else {
                         return Ok((Backend::File, from_file));
@@ -195,7 +213,16 @@ impl Keys {
                 }
             })
             .ok();
-        Keys { state: State::Loading, backend: Backend::Keyring, map: HashMap::new(), rx: Some(rx), saves: Some(save_tx), saved_rx: Some(done_rx), save_error: None, cleared: false }
+        Keys {
+            state: State::Loading,
+            backend: Backend::Keyring,
+            map: HashMap::new(),
+            rx: Some(rx),
+            saves: Some(save_tx),
+            saved_rx: Some(done_rx),
+            save_error: None,
+            cleared: false,
+        }
     }
 
     /// Keys that aren't read until something needs them (no keyring prompt at start-up).
@@ -206,7 +233,16 @@ impl Keys {
     }
 
     fn start_memory() -> Keys {
-        Keys { state: State::Ready, backend: Backend::Memory, map: HashMap::new(), rx: None, saves: None, saved_rx: None, save_error: None, cleared: false }
+        Keys {
+            state: State::Ready,
+            backend: Backend::Memory,
+            map: HashMap::new(),
+            rx: None,
+            saves: None,
+            saved_rx: None,
+            save_error: None,
+            cleared: false,
+        }
     }
 
     pub fn ensure_started(&mut self) {
@@ -262,7 +298,10 @@ impl Keys {
     }
 
     pub fn get(&self, channel: &str) -> Option<&str> {
-        self.map.get(channel).map(String::as_str).filter(|k| !k.is_empty())
+        self.map
+            .get(channel)
+            .map(String::as_str)
+            .filter(|k| !k.is_empty())
     }
 
     pub fn set(&mut self, channel: &str, key: &str) {
@@ -303,6 +342,13 @@ impl Keys {
 
 /// "••••abcd": enough to recognise a key, never the key.
 pub fn masked(key: &str) -> String {
-    let tail: String = key.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect();
+    let tail: String = key
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
     format!("••••{tail}")
 }

@@ -16,7 +16,9 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xinput::{self, ConnectionExt as _};
 
 /// XI 2.4 gesture event bits; x11rb's `XIEventMask` constants stop at `BARRIER_LEAVE`.
-const PINCH_MASK: u32 = (1 << xinput::GESTURE_PINCH_BEGIN_EVENT) | (1 << xinput::GESTURE_PINCH_UPDATE_EVENT) | (1 << xinput::GESTURE_PINCH_END_EVENT);
+const PINCH_MASK: u32 = (1 << xinput::GESTURE_PINCH_BEGIN_EVENT)
+    | (1 << xinput::GESTURE_PINCH_UPDATE_EVENT)
+    | (1 << xinput::GESTURE_PINCH_END_EVENT);
 /// `XIAllMasterDevices`.
 const ALL_MASTER_DEVICES: u16 = 1;
 
@@ -29,11 +31,13 @@ impl Pinch {
     /// Starts listening on X11 `window`; repaints `ctx` when a pinch moves.
     pub fn start(window: u32, ctx: egui::Context) -> Self {
         let (tx, rx) = channel();
-        let spawned = std::thread::Builder::new().name("craft-suite-pinch".into()).spawn(move || {
-            if let Err(e) = listen(window, &tx, &ctx) {
-                log::info!("touchpad pinch zoom unavailable: {e}");
-            }
-        });
+        let spawned = std::thread::Builder::new()
+            .name("craft-suite-pinch".into())
+            .spawn(move || {
+                if let Err(e) = listen(window, &tx, &ctx) {
+                    log::info!("touchpad pinch zoom unavailable: {e}");
+                }
+            });
         if let Err(e) = spawned {
             log::info!("touchpad pinch zoom unavailable: {e}");
         }
@@ -48,13 +52,24 @@ impl Pinch {
     }
 }
 
-fn listen(window: u32, tx: &Sender<f32>, ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+fn listen(
+    window: u32,
+    tx: &Sender<f32>,
+    ctx: &egui::Context,
+) -> Result<(), Box<dyn std::error::Error>> {
     let (conn, _) = x11rb::connect(None)?;
     let v = conn.xinput_xi_query_version(2, 4)?.reply()?;
     if (v.major_version, v.minor_version) < (2, 4) {
-        return Err(format!("the X server has XInput {}.{}, gestures need 2.4", v.major_version, v.minor_version).into());
+        return Err(format!(
+            "the X server has XInput {}.{}, gestures need 2.4",
+            v.major_version, v.minor_version
+        )
+        .into());
     }
-    let mask = xinput::EventMask { deviceid: ALL_MASTER_DEVICES, mask: vec![xinput::XIEventMask::from(PINCH_MASK)] };
+    let mask = xinput::EventMask {
+        deviceid: ALL_MASTER_DEVICES,
+        mask: vec![xinput::XIEventMask::from(PINCH_MASK)],
+    };
     conn.xinput_xi_select_events(window, &[mask])?.check()?;
     // The gesture's scale is cumulative from its start; egui wants the step since last frame.
     let mut last = 1.0f32;

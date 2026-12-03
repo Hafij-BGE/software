@@ -20,7 +20,10 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use egui::{Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontId, Layout, Margin, RichText, Sense, Stroke,
+    StrokeKind, Ui, Vec2, pos2, vec2,
+};
 use serde_json::json;
 
 use crate::hosts::{Doc, MissingFont};
@@ -43,42 +46,126 @@ pub const FONT_SITES: &[(&str, &[FontSite])] = &[
     (
         "Libraries",
         &[
-            FontSite { name: "Google Fonts", about: "Open-licence families; “Download font” gets them from here", url: "https://fonts.google.com/" },
-            FontSite { name: "Fontsource", about: "Open-source fonts, Google's and others", url: "https://fontsource.org/" },
-            FontSite { name: "Bunny Fonts", about: "Google Fonts' families, a privacy-friendly mirror", url: "https://fonts.bunny.net/" },
-            FontSite { name: "Fontshare", about: "Indian Type Foundry's fonts, free for commercial use", url: "https://www.fontshare.com/" },
-            FontSite { name: "Font Squirrel", about: "Hand-picked fonts free for commercial use", url: "https://www.fontsquirrel.com/" },
-            FontSite { name: "Open Font Library", about: "Community fonts under open licences", url: "https://fontlibrary.org/" },
-            FontSite { name: "Adobe open-source fonts", about: "Source Sans, Source Serif, Source Han (Chinese, Japanese, Korean)", url: "https://github.com/adobe-fonts" },
+            FontSite {
+                name: "Google Fonts",
+                about: "Open-licence families; “Download font” gets them from here",
+                url: "https://fonts.google.com/",
+            },
+            FontSite {
+                name: "Fontsource",
+                about: "Open-source fonts, Google's and others",
+                url: "https://fontsource.org/",
+            },
+            FontSite {
+                name: "Bunny Fonts",
+                about: "Google Fonts' families, a privacy-friendly mirror",
+                url: "https://fonts.bunny.net/",
+            },
+            FontSite {
+                name: "Fontshare",
+                about: "Indian Type Foundry's fonts, free for commercial use",
+                url: "https://www.fontshare.com/",
+            },
+            FontSite {
+                name: "Font Squirrel",
+                about: "Hand-picked fonts free for commercial use",
+                url: "https://www.fontsquirrel.com/",
+            },
+            FontSite {
+                name: "Open Font Library",
+                about: "Community fonts under open licences",
+                url: "https://fontlibrary.org/",
+            },
+            FontSite {
+                name: "Adobe open-source fonts",
+                about: "Source Sans, Source Serif, Source Han (Chinese, Japanese, Korean)",
+                url: "https://github.com/adobe-fonts",
+            },
         ],
     ),
     (
         "Independent foundries",
         &[
-            FontSite { name: "The League of Moveable Type", about: "Open-source display and text fonts", url: "https://www.theleagueofmoveabletype.com/" },
-            FontSite { name: "Velvetyne", about: "Libre experimental fonts", url: "https://velvetyne.fr/" },
-            FontSite { name: "Open Foundry", about: "Open-source fonts, shown by family", url: "https://open-foundry.com/" },
-            FontSite { name: "Collletttivo", about: "Open-source fonts from an Italian collective", url: "https://www.collletttivo.it/" },
-            FontSite { name: "Uncut", about: "A catalogue of free contemporary typefaces", url: "https://uncut.wtf/" },
+            FontSite {
+                name: "The League of Moveable Type",
+                about: "Open-source display and text fonts",
+                url: "https://www.theleagueofmoveabletype.com/",
+            },
+            FontSite {
+                name: "Velvetyne",
+                about: "Libre experimental fonts",
+                url: "https://velvetyne.fr/",
+            },
+            FontSite {
+                name: "Open Foundry",
+                about: "Open-source fonts, shown by family",
+                url: "https://open-foundry.com/",
+            },
+            FontSite {
+                name: "Collletttivo",
+                about: "Open-source fonts from an Italian collective",
+                url: "https://www.collletttivo.it/",
+            },
+            FontSite {
+                name: "Uncut",
+                about: "A catalogue of free contemporary typefaces",
+                url: "https://uncut.wtf/",
+            },
         ],
     ),
     (
         "Every language and script",
         &[
-            FontSite { name: "Noto", about: "Google's fonts for every script", url: "https://fonts.google.com/noto" },
-            FontSite { name: "SIL fonts", about: "Arabic, Ethiopic, Myanmar, African and other scripts", url: "https://software.sil.org/fonts/" },
-            FontSite { name: "GNU FreeFont", about: "FreeSerif, FreeSans and FreeMono for many scripts", url: "https://www.gnu.org/software/freefont/" },
-            FontSite { name: "Google Fonts with Turkish letters", about: "Families that have ç, ğ, ı, İ, ö, ş, ü", url: "https://fonts.google.com/?lang=tr_Latn" },
+            FontSite {
+                name: "Noto",
+                about: "Google's fonts for every script",
+                url: "https://fonts.google.com/noto",
+            },
+            FontSite {
+                name: "SIL fonts",
+                about: "Arabic, Ethiopic, Myanmar, African and other scripts",
+                url: "https://software.sil.org/fonts/",
+            },
+            FontSite {
+                name: "GNU FreeFont",
+                about: "FreeSerif, FreeSans and FreeMono for many scripts",
+                url: "https://www.gnu.org/software/freefont/",
+            },
+            FontSite {
+                name: "Google Fonts with Turkish letters",
+                about: "Families that have ç, ğ, ı, İ, ö, ş, ü",
+                url: "https://fonts.google.com/?lang=tr_Latn",
+            },
         ],
     ),
     (
         "Bangla",
         &[
-            FontSite { name: "Google Fonts in Bangla", about: "Hind Siliguri, Noto Sans Bengali, Baloo Da 2, Tiro Bangla…", url: "https://fonts.google.com/?lang=bn_Beng" },
-            FontSite { name: "Omicron Lab", about: "Unicode Bangla fonts: SolaimanLipi, Siyam Rupali, Kalpurush, Nikosh…", url: "https://www.omicronlab.com/bangla-fonts.html" },
-            FontSite { name: "Ekushey", about: "Free Bangla fonts: Ekushey Lal, Ekushey Kolom…", url: "https://ekushey.org/" },
-            FontSite { name: "Lipighor", about: "Free Bangla fonts", url: "https://www.lipighor.com/" },
-            FontSite { name: "Font Squirrel: Bengali", about: "Bengali fonts free for commercial use", url: "https://www.fontsquirrel.com/fonts/list/language/bengali" },
+            FontSite {
+                name: "Google Fonts in Bangla",
+                about: "Hind Siliguri, Noto Sans Bengali, Baloo Da 2, Tiro Bangla…",
+                url: "https://fonts.google.com/?lang=bn_Beng",
+            },
+            FontSite {
+                name: "Omicron Lab",
+                about: "Unicode Bangla fonts: SolaimanLipi, Siyam Rupali, Kalpurush, Nikosh…",
+                url: "https://www.omicronlab.com/bangla-fonts.html",
+            },
+            FontSite {
+                name: "Ekushey",
+                about: "Free Bangla fonts: Ekushey Lal, Ekushey Kolom…",
+                url: "https://ekushey.org/",
+            },
+            FontSite {
+                name: "Lipighor",
+                about: "Free Bangla fonts",
+                url: "https://www.lipighor.com/",
+            },
+            FontSite {
+                name: "Font Squirrel: Bengali",
+                about: "Bengali fonts free for commercial use",
+                url: "https://www.fontsquirrel.com/fonts/list/language/bengali",
+            },
         ],
     ),
 ];
@@ -184,7 +271,10 @@ pub fn show(bar: &mut FontBar, settings: &mut Settings, tab: u64, doc: &mut Doc,
             }
             // A font with a metric-compatible twin installed (Calibri and Carlito) lays out the same,
             // so there's nothing to fix.
-            st.missing = missing.into_iter().filter(|m| !metric_twin(&m.name).iter().any(|t| doc.has_font(t))).collect();
+            st.missing = missing
+                .into_iter()
+                .filter(|m| !metric_twin(&m.name).iter().any(|t| doc.has_font(t)))
+                .collect();
             st.pick = st.pick.min(st.missing.len().saturating_sub(1));
         }
     }
@@ -201,12 +291,23 @@ pub fn show(bar: &mut FontBar, settings: &mut Settings, tab: u64, doc: &mut Doc,
             && now - at < 6.0
         {
             let text = text.clone();
-            egui::Panel::top(egui::Id::new(("craft_suite_fontbar", tab))).frame(egui::Frame::NONE.inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })).show(ui, |ui| {
-                egui::Frame::NONE.fill(c.ok_bg).corner_radius(10).inner_margin(Margin::symmetric(16, 10)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(RichText::new(format!("✓  {text}")).size(15.0).color(c.ok));
+            egui::Panel::top(egui::Id::new(("craft_suite_fontbar", tab)))
+                .frame(egui::Frame::NONE.inner_margin(Margin {
+                    left: 10,
+                    right: 10,
+                    top: 8,
+                    bottom: 4,
+                }))
+                .show(ui, |ui| {
+                    egui::Frame::NONE
+                        .fill(c.ok_bg)
+                        .corner_radius(10)
+                        .inner_margin(Margin::symmetric(16, 10))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(format!("✓  {text}")).size(15.0).color(c.ok));
+                        });
                 });
-            });
             ui.ctx().request_repaint_after(Duration::from_millis(500));
         }
         return;
@@ -216,43 +317,87 @@ pub fn show(bar: &mut FontBar, settings: &mut Settings, tab: u64, doc: &mut Doc,
     let first = &st.missing[0];
     let title = match names.len() {
         1 => format!("“{}” is not available on this device.", first.name),
-        2 => format!("“{}” and “{}” are not available on this device.", names[0], names[1]),
-        n => format!("“{}” and {} other fonts are not available on this device.", names[0], n - 1),
+        2 => format!(
+            "“{}” and “{}” are not available on this device.",
+            names[0], names[1]
+        ),
+        n => format!(
+            "“{}” and {} other fonts are not available on this device.",
+            names[0],
+            n - 1
+        ),
     };
     let sub = match (&first.shown_with, names.len()) {
-        (Some(with), 1) => format!("{} will use a substitute font ({with}).", doc.kind().app_name()),
+        (Some(with), 1) => format!(
+            "{} will use a substitute font ({with}).",
+            doc.kind().app_name()
+        ),
         _ => format!("{} will use substitute fonts.", doc.kind().app_name()),
     };
     let mut open_card: Option<bool> = None;
     let mut close = false;
     let mut download_rect = None;
-    egui::Panel::top(egui::Id::new(("craft_suite_fontbar", tab))).frame(egui::Frame::NONE.inner_margin(Margin { left: 10, right: 10, top: 8, bottom: 4 })).show(ui, |ui| {
-        egui::Frame::NONE.fill(c.bg).stroke(Stroke::new(1.0, c.border)).corner_radius(10).inner_margin(Margin::symmetric(14, 10)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                if close_button(ui, c.soft).on_hover_text("Close: not for this document again").clicked() {
-                    close = true;
-                }
-                if outline_button(ui, "Choose font", c.red).on_hover_text("Use an installed font in its place").clicked() {
-                    open_card = Some(true);
-                }
-                let busy = bar.download.as_ref().is_some_and(|(t, _, _)| *t == tab);
-                let label = if busy { "Downloading…" } else { "⬇  Download font" };
-                let resp = filled_button(ui, label, c.red);
-                download_rect = Some(resp.rect);
-                if resp.on_hover_text("Ways to install it on this computer").clicked() && !busy {
-                    open_card = Some(false);
-                }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    error_icon(ui, c.red, 30.0);
-                    ui.add_space(4.0);
-                    ui.add(egui::Label::new(RichText::new(&title).size(15.5).strong().color(c.text)).wrap());
-                    ui.add(egui::Label::new(RichText::new(&sub).size(15.0).color(c.soft)).wrap());
+    egui::Panel::top(egui::Id::new(("craft_suite_fontbar", tab)))
+        .frame(egui::Frame::NONE.inner_margin(Margin {
+            left: 10,
+            right: 10,
+            top: 8,
+            bottom: 4,
+        }))
+        .show(ui, |ui| {
+            egui::Frame::NONE
+                .fill(c.bg)
+                .stroke(Stroke::new(1.0, c.border))
+                .corner_radius(10)
+                .inner_margin(Margin::symmetric(14, 10))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        if close_button(ui, c.soft)
+                            .on_hover_text("Close: not for this document again")
+                            .clicked()
+                        {
+                            close = true;
+                        }
+                        if outline_button(ui, "Choose font", c.red)
+                            .on_hover_text("Use an installed font in its place")
+                            .clicked()
+                        {
+                            open_card = Some(true);
+                        }
+                        let busy = bar.download.as_ref().is_some_and(|(t, _, _)| *t == tab);
+                        let label = if busy {
+                            "Downloading…"
+                        } else {
+                            "⬇  Download font"
+                        };
+                        let resp = filled_button(ui, label, c.red);
+                        download_rect = Some(resp.rect);
+                        if resp
+                            .on_hover_text("Ways to install it on this computer")
+                            .clicked()
+                            && !busy
+                        {
+                            open_card = Some(false);
+                        }
+                        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            error_icon(ui, c.red, 30.0);
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&title).size(15.5).strong().color(c.text),
+                                )
+                                .wrap(),
+                            );
+                            ui.add(
+                                egui::Label::new(RichText::new(&sub).size(15.0).color(c.soft))
+                                    .wrap(),
+                            );
+                        });
+                    });
                 });
-            });
         });
-    });
     if close {
         st.closed.insert(st.key.clone());
         bar.card = None;
@@ -274,114 +419,237 @@ pub fn show(bar: &mut FontBar, settings: &mut Settings, tab: u64, doc: &mut Doc,
 
 /// The options card under the bar's Download button.
 #[allow(clippy::too_many_arguments)]
-fn card(bar: &mut FontBar, settings: &mut Settings, tab: u64, doc: &mut Doc, ui: &mut Ui, anchor: egui::Rect, similar: bool, c: &Colors, now: f64) {
+fn card(
+    bar: &mut FontBar,
+    settings: &mut Settings,
+    tab: u64,
+    doc: &mut Doc,
+    ui: &mut Ui,
+    anchor: egui::Rect,
+    similar: bool,
+    c: &Colors,
+    now: f64,
+) {
     let windows = !deckcraft_fonts::install::windows_font_dirs().is_empty();
     let busy = bar.download.as_ref().is_some_and(|(t, _, _)| *t == tab);
-    let Some(st) = bar.tabs.get_mut(&tab) else { return };
-    let Some(font) = st.missing.get(st.pick).map(|m| (m.name.clone(), m.shown_with.clone())) else { return };
+    let Some(st) = bar.tabs.get_mut(&tab) else {
+        return;
+    };
+    let Some(font) = st
+        .missing
+        .get(st.pick)
+        .map(|m| (m.name.clone(), m.shown_with.clone()))
+    else {
+        return;
+    };
     let (name, shown_with) = font;
     let names: Vec<String> = st.missing.iter().map(|m| m.name.clone()).collect();
     let mut action: Option<Action> = None;
     let mut close = false;
     let mut show_similar = similar;
     let width = 430.0;
-    let pos = pos2((anchor.right() + 60.0 - width).max(8.0), anchor.bottom() + 10.0);
+    let pos = pos2(
+        (anchor.right() + 60.0 - width).max(8.0),
+        anchor.bottom() + 10.0,
+    );
     let page = ui.visuals().window_fill;
-    egui::Area::new(egui::Id::new(("craft_suite_fontcard", tab))).order(egui::Order::Foreground).fixed_pos(pos).show(ui.ctx(), |ui| {
-        egui::Frame::NONE
-            .fill(page)
-            .stroke(Stroke::new(1.0, c.border))
-            .corner_radius(14)
-            .inner_margin(Margin::same(18))
-            .shadow(egui::epaint::Shadow { offset: [0, 6], blur: 24, spread: 0, color: Color32::from_black_alpha(46) })
-            .show(ui, |ui| {
-                ui.set_width(width - 36.0);
-                ui.horizontal(|ui| {
-                    error_icon(ui, c.red, 40.0);
-                    ui.add_space(6.0);
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("Font not available").size(18.0).strong());
-                        ui.label(RichText::new(format!("“{name}” is not installed on this device.")).size(14.0).weak());
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        if close_button(ui, ui.visuals().text_color()).clicked() {
-                            close = true;
-                        }
-                    });
-                });
-                if names.len() > 1 {
-                    ui.add_space(6.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(RichText::new("Font:").size(13.0).weak());
-                        for (i, n) in names.iter().enumerate() {
-                            if ui.selectable_label(i == st.pick, n).clicked() {
-                                st.pick = i;
-                                st.other.clear();
-                            }
-                        }
-                    });
-                }
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(6.0);
-                let pink = c.bg;
-                if option_row(ui, "☁", "Download and install", &format!("Get “{name}” from Google Fonts"), Some(pink), c, busy).clicked() && !busy {
-                    action = Some(Action::Download(name.clone()));
-                }
-                if windows && option_row(ui, "⊞", "Install from Windows on this PC", "Copy Microsoft fonts (Aptos, Calibri…) from Windows", None, c, false).clicked() {
-                    action = Some(Action::Windows);
-                }
-                if option_row(ui, "📁", "Add font files…", "Install the fonts in a folder on this computer", None, c, false).clicked() {
-                    action = Some(Action::Folder);
-                }
-                if option_row(ui, "🌐", "More free font sites", "Fontshare, Font Squirrel, Noto, Bangla fonts…", None, c, false).clicked() {
-                    st.sites = !st.sites;
-                }
-                if st.sites {
-                    ui.add_space(4.0);
-                    egui::ScrollArea::vertical().id_salt(("craft_suite_fontsites", tab)).max_height(240.0).show(ui, font_sites);
-                    ui.add_space(4.0);
-                }
-                if option_row(ui, "Aa", "Choose a similar font", "Use a matching font from the list", None, c, false).clicked() {
-                    show_similar = !show_similar;
-                }
-                if show_similar {
-                    ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                        for f in suggestions(&name, shown_with.as_deref()).into_iter().filter(|f| doc.has_font(f)) {
-                            if ui.button(RichText::new(f).size(14.0).family(egui::FontFamily::Proportional)).on_hover_text(format!("Use {f} for “{name}” throughout the document")).clicked() {
-                                action = Some(Action::Replace(name.clone(), f.to_string()));
-                            }
-                        }
-                    });
+    egui::Area::new(egui::Id::new(("craft_suite_fontcard", tab)))
+        .order(egui::Order::Foreground)
+        .fixed_pos(pos)
+        .show(ui.ctx(), |ui| {
+            egui::Frame::NONE
+                .fill(page)
+                .stroke(Stroke::new(1.0, c.border))
+                .corner_radius(14)
+                .inner_margin(Margin::same(18))
+                .shadow(egui::epaint::Shadow {
+                    offset: [0, 6],
+                    blur: 24,
+                    spread: 0,
+                    color: Color32::from_black_alpha(46),
+                })
+                .show(ui, |ui| {
+                    ui.set_width(width - 36.0);
                     ui.horizontal(|ui| {
-                        ui.add(egui::TextEdit::singleline(&mut st.other).hint_text("Another installed font").desired_width(220.0));
-                        let typed = st.other.trim().to_string();
-                        let ok = !typed.is_empty() && doc.has_font(&typed);
-                        if ui.add_enabled(ok, egui::Button::new("Use")).on_disabled_hover_text("Type the name of an installed font").clicked() {
-                            action = Some(Action::Replace(name.clone(), typed));
-                        }
+                        error_icon(ui, c.red, 40.0);
+                        ui.add_space(6.0);
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("Font not available").size(18.0).strong());
+                            ui.label(
+                                RichText::new(format!("“{name}” is not installed on this device."))
+                                    .size(14.0)
+                                    .weak(),
+                            );
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            if close_button(ui, ui.visuals().text_color()).clicked() {
+                                close = true;
+                            }
+                        });
                     });
-                }
-                if let Some((text, ok, at)) = &st.note
-                    && now - at < 12.0
-                {
+                    if names.len() > 1 {
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("Font:").size(13.0).weak());
+                            for (i, n) in names.iter().enumerate() {
+                                if ui.selectable_label(i == st.pick, n).clicked() {
+                                    st.pick = i;
+                                    st.other.clear();
+                                }
+                            }
+                        });
+                    }
+                    ui.add_space(10.0);
+                    ui.separator();
                     ui.add_space(6.0);
-                    ui.label(RichText::new(text).size(13.0).color(if *ok { c.ok } else { c.red }));
-                }
-                ui.add_space(8.0);
-                let mut hide = !settings.font_notice;
-                if ui.checkbox(&mut hide, "Don't show this again").on_hover_text("Settings › Behaviour turns it back on").changed() && hide {
-                    settings.font_notice = false;
-                    close = true;
-                }
-            });
-    });
+                    let pink = c.bg;
+                    if option_row(
+                        ui,
+                        "☁",
+                        "Download and install",
+                        &format!("Get “{name}” from Google Fonts"),
+                        Some(pink),
+                        c,
+                        busy,
+                    )
+                    .clicked()
+                        && !busy
+                    {
+                        action = Some(Action::Download(name.clone()));
+                    }
+                    if windows
+                        && option_row(
+                            ui,
+                            "⊞",
+                            "Install from Windows on this PC",
+                            "Copy Microsoft fonts (Aptos, Calibri…) from Windows",
+                            None,
+                            c,
+                            false,
+                        )
+                        .clicked()
+                    {
+                        action = Some(Action::Windows);
+                    }
+                    if option_row(
+                        ui,
+                        "📁",
+                        "Add font files…",
+                        "Install the fonts in a folder on this computer",
+                        None,
+                        c,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        action = Some(Action::Folder);
+                    }
+                    if option_row(
+                        ui,
+                        "🌐",
+                        "More free font sites",
+                        "Fontshare, Font Squirrel, Noto, Bangla fonts…",
+                        None,
+                        c,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        st.sites = !st.sites;
+                    }
+                    if st.sites {
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt(("craft_suite_fontsites", tab))
+                            .max_height(240.0)
+                            .show(ui, font_sites);
+                        ui.add_space(4.0);
+                    }
+                    if option_row(
+                        ui,
+                        "Aa",
+                        "Choose a similar font",
+                        "Use a matching font from the list",
+                        None,
+                        c,
+                        false,
+                    )
+                    .clicked()
+                    {
+                        show_similar = !show_similar;
+                    }
+                    if show_similar {
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                            for f in suggestions(&name, shown_with.as_deref())
+                                .into_iter()
+                                .filter(|f| doc.has_font(f))
+                            {
+                                if ui
+                                    .button(
+                                        RichText::new(f)
+                                            .size(14.0)
+                                            .family(egui::FontFamily::Proportional),
+                                    )
+                                    .on_hover_text(format!(
+                                        "Use {f} for “{name}” throughout the document"
+                                    ))
+                                    .clicked()
+                                {
+                                    action = Some(Action::Replace(name.clone(), f.to_string()));
+                                }
+                            }
+                        });
+                        ui.horizontal(|ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut st.other)
+                                    .hint_text("Another installed font")
+                                    .desired_width(220.0),
+                            );
+                            let typed = st.other.trim().to_string();
+                            let ok = !typed.is_empty() && doc.has_font(&typed);
+                            if ui
+                                .add_enabled(ok, egui::Button::new("Use"))
+                                .on_disabled_hover_text("Type the name of an installed font")
+                                .clicked()
+                            {
+                                action = Some(Action::Replace(name.clone(), typed));
+                            }
+                        });
+                    }
+                    if let Some((text, ok, at)) = &st.note
+                        && now - at < 12.0
+                    {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(text).size(13.0).color(if *ok {
+                            c.ok
+                        } else {
+                            c.red
+                        }));
+                    }
+                    ui.add_space(8.0);
+                    let mut hide = !settings.font_notice;
+                    if ui
+                        .checkbox(&mut hide, "Don't show this again")
+                        .on_hover_text("Settings › Behaviour turns it back on")
+                        .changed()
+                        && hide
+                    {
+                        settings.font_notice = false;
+                        close = true;
+                    }
+                });
+        });
     // A click outside the card and the bar closes it.
     let clicked_outside = ui.input(|i| i.pointer.any_click())
-        && ui.ctx().layer_id_at(ui.input(|i| i.pointer.interact_pos().unwrap_or_default())).is_none_or(|l| l.id != egui::Id::new(("craft_suite_fontcard", tab)))
-        && !ui.input(|i| i.pointer.interact_pos()).is_some_and(|p| anchor.expand2(vec2(400.0, 30.0)).contains(p));
+        && ui
+            .ctx()
+            .layer_id_at(ui.input(|i| i.pointer.interact_pos().unwrap_or_default()))
+            .is_none_or(|l| l.id != egui::Id::new(("craft_suite_fontcard", tab)))
+        && !ui
+            .input(|i| i.pointer.interact_pos())
+            .is_some_and(|p| anchor.expand2(vec2(400.0, 30.0)).contains(p));
     if close || clicked_outside {
         bar.card = None;
     } else {
@@ -411,24 +679,43 @@ fn run(bar: &mut FontBar, tab: u64, doc: &mut Doc, action: Action, now: f64) {
             return;
         }
         Action::Windows => {
-            let wanted: Vec<String> = bar.tabs.get(&tab).map(|st| st.missing.iter().map(|m| m.name.clone()).collect()).unwrap_or_default();
+            let wanted: Vec<String> = bar
+                .tabs
+                .get(&tab)
+                .map(|st| st.missing.iter().map(|m| m.name.clone()).collect())
+                .unwrap_or_default();
             if doc.kind() != Kind::Deck {
-                share(&deckcraft_fonts::install::windows_font_dirs(), Some(&wanted));
+                share(
+                    &deckcraft_fonts::install::windows_font_dirs(),
+                    Some(&wanted),
+                );
             }
             installed(doc.add_fonts(json!({ "windows": true })), "Windows")
         }
-        Action::Folder => match rfd::FileDialog::new().set_title("Add fonts from a folder").pick_folder() {
+        Action::Folder => match rfd::FileDialog::new()
+            .set_title("Add fonts from a folder")
+            .pick_folder()
+        {
             Some(dir) => {
                 if doc.kind() != Kind::Deck {
                     share(std::slice::from_ref(&dir), None);
                 }
-                installed(doc.add_fonts(json!({ "folder": dir.to_string_lossy() })), "that folder")
+                installed(
+                    doc.add_fonts(json!({ "folder": dir.to_string_lossy() })),
+                    "that folder",
+                )
             }
             None => return,
         },
         Action::Replace(from, to) => match doc.replace_font(&from, &to) {
-            Ok(0) => (format!("“{from}” wasn't found in the document's text or styles."), false),
-            Ok(_) => (format!("“{from}” is now {to} throughout. Undo takes it back."), true),
+            Ok(0) => (
+                format!("“{from}” wasn't found in the document's text or styles."),
+                false,
+            ),
+            Ok(_) => (
+                format!("“{from}” is now {to} throughout. Undo takes it back."),
+                true,
+            ),
             Err(e) => (format!("Couldn't replace the font: {e}"), false),
         },
     };
@@ -437,7 +724,9 @@ fn run(bar: &mut FontBar, tab: u64, doc: &mut Doc, action: Action, now: f64) {
 
 /// A finished download: install what came, from the folder it went to.
 fn poll_download(bar: &mut FontBar, tab: u64, doc: &mut Doc, now: f64) {
-    let Some((t, family, rx)) = &bar.download else { return };
+    let Some((t, family, rx)) = &bar.download else {
+        return;
+    };
     if *t != tab {
         return;
     }
@@ -447,13 +736,18 @@ fn poll_download(bar: &mut FontBar, tab: u64, doc: &mut Doc, now: f64) {
             if doc.kind() != Kind::Deck {
                 share(std::slice::from_ref(&dir), None);
             }
-            let r = installed(doc.add_fonts(json!({ "folder": dir.to_string_lossy() })), "Google Fonts");
+            let r = installed(
+                doc.add_fonts(json!({ "folder": dir.to_string_lossy() })),
+                "Google Fonts",
+            );
             let _ = std::fs::remove_dir_all(&dir);
             r
         }
         Ok(Err(e)) => (e, false),
         Err(std::sync::mpsc::TryRecvError::Empty) => return,
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => (format!("The download of “{family}” stopped."), false),
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+            (format!("The download of “{family}” stopped."), false)
+        }
     };
     bar.download = None;
     finish(bar, tab, note, now);
@@ -483,13 +777,29 @@ fn share(dirs: &[PathBuf], only: Option<&[String]>) {
 fn installed(r: Result<serde_json::Value, String>, from: &str) -> (String, bool) {
     match r {
         Ok(v) => {
-            let list = |k: &str| v.get(k).and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            let list = |k: &str| {
+                v.get(k)
+                    .and_then(serde_json::Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    })
+                    .unwrap_or_default()
+            };
             let (added, missing) = (list("added"), list("notFound"));
             match (added.is_empty(), missing.is_empty()) {
                 (false, true) => (format!("Installed {added} on this computer."), true),
-                (false, false) => (format!("Installed {added}. Still not installed: {missing}."), true),
+                (false, false) => (
+                    format!("Installed {added}. Still not installed: {missing}."),
+                    true,
+                ),
                 (true, false) => (format!("{missing} wasn't found in {from}."), false),
-                (true, true) => ("Nothing new to install: these fonts are already there.".into(), true),
+                (true, true) => (
+                    "Nothing new to install: these fonts are already there.".into(),
+                    true,
+                ),
             }
         }
         Err(e) => (e, false),
@@ -500,9 +810,16 @@ fn installed(r: Result<serde_json::Value, String>, from: &str) -> (String, bool)
 /// (never one that's already there, which another user could have put in place).
 fn private_temp_dir(prefix: &str) -> Result<PathBuf, String> {
     let base = std::env::temp_dir();
-    let start = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let start = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     for n in 0..100u128 {
-        let dir = base.join(format!("{prefix}-{}-{}", std::process::id(), start.wrapping_add(n)));
+        let dir = base.join(format!(
+            "{prefix}-{}-{}",
+            std::process::id(),
+            start.wrapping_add(n)
+        ));
         #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
@@ -521,18 +838,36 @@ fn private_temp_dir(prefix: &str) -> Result<PathBuf, String> {
 /// Apache 2.0); Microsoft's own fonts, such as Aptos or Calibri, aren't among them.
 fn google_fonts(family: &str) -> Result<PathBuf, String> {
     let fam = family.trim();
-    if fam.is_empty() || fam.len() > 100 || !fam.chars().all(|c| c.is_alphanumeric() || " -_".contains(c)) {
+    if fam.is_empty()
+        || fam.len() > 100
+        || !fam
+            .chars()
+            .all(|c| c.is_alphanumeric() || " -_".contains(c))
+    {
         return Err(format!("“{family}” isn't a name Google Fonts uses."));
     }
     let q = fam.replace(' ', "+");
     let agent = agent();
     let mut css = None;
-    for variant in [format!("{q}:ital,wght@0,400;0,700;1,400;1,700"), format!("{q}:wght@400;700"), q.clone()] {
+    for variant in [
+        format!("{q}:ital,wght@0,400;0,700;1,400;1,700"),
+        format!("{q}:wght@400;700"),
+        q.clone(),
+    ] {
         let url = format!("https://fonts.googleapis.com/css2?family={variant}");
-        let mut resp = agent.get(&url).call().map_err(|e| format!("Couldn't reach Google Fonts: {e}"))?;
+        let mut resp = agent
+            .get(&url)
+            .call()
+            .map_err(|e| format!("Couldn't reach Google Fonts: {e}"))?;
         match resp.status().as_u16() {
             200 => {
-                css = Some(resp.body_mut().with_config().limit(1 << 20).read_to_string().map_err(|e| e.to_string())?);
+                css = Some(
+                    resp.body_mut()
+                        .with_config()
+                        .limit(1 << 20)
+                        .read_to_string()
+                        .map_err(|e| e.to_string())?,
+                );
                 break;
             }
             400 | 404 => continue,
@@ -547,19 +882,45 @@ fn google_fonts(family: &str) -> Result<PathBuf, String> {
     let dir = private_temp_dir(&format!("craft-suite-font-{}", fam.replace(' ', "")))?;
     let mut got = HashSet::new();
     for face in css.split("@font-face").skip(1) {
-        let Some(url) = face.split("url(").nth(1).and_then(|s| s.split(')').next()) else { continue };
-        if !url.starts_with("https://fonts.gstatic.com/") || !(url.ends_with(".ttf") || url.ends_with(".otf")) || !got.insert(url.to_string()) {
+        let Some(url) = face.split("url(").nth(1).and_then(|s| s.split(')').next()) else {
+            continue;
+        };
+        if !url.starts_with("https://fonts.gstatic.com/")
+            || !(url.ends_with(".ttf") || url.ends_with(".otf"))
+            || !got.insert(url.to_string())
+        {
             continue;
         }
-        let weight: String = face.split("font-weight:").nth(1).and_then(|s| s.trim().split(';').next()).unwrap_or("400").chars().filter(char::is_ascii_digit).take(4).collect();
+        let weight: String = face
+            .split("font-weight:")
+            .nth(1)
+            .and_then(|s| s.trim().split(';').next())
+            .unwrap_or("400")
+            .chars()
+            .filter(char::is_ascii_digit)
+            .take(4)
+            .collect();
         let italic = face.contains("font-style: italic");
         let ext = if url.ends_with(".otf") { "otf" } else { "ttf" };
-        let file = dir.join(format!("{}-{}{}.{ext}", fam.replace(' ', ""), weight, if italic { "Italic" } else { "" }));
-        let mut resp = agent.get(url).call().map_err(|e| format!("Couldn't download {fam}: {e}"))?;
+        let file = dir.join(format!(
+            "{}-{}{}.{ext}",
+            fam.replace(' ', ""),
+            weight,
+            if italic { "Italic" } else { "" }
+        ));
+        let mut resp = agent
+            .get(url)
+            .call()
+            .map_err(|e| format!("Couldn't download {fam}: {e}"))?;
         if resp.status().as_u16() != 200 {
             return Err(format!("Couldn't download {fam} ({}).", resp.status()));
         }
-        let bytes = resp.body_mut().with_config().limit(32 << 20).read_to_vec().map_err(|e| e.to_string())?;
+        let bytes = resp
+            .body_mut()
+            .with_config()
+            .limit(32 << 20)
+            .read_to_vec()
+            .map_err(|e| e.to_string())?;
         std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
     }
     if got.is_empty() {
@@ -569,7 +930,9 @@ fn google_fonts(family: &str) -> Result<PathBuf, String> {
 }
 
 fn agent() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
+    let tls = ureq::tls::TlsConfig::builder()
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build();
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(90)))
@@ -634,15 +997,54 @@ pub fn suggestions(name: &str, shown_with: Option<&str>) -> Vec<&'static str> {
     };
     let kind: &[&'static str] = if has(&["mono", "code", "console", "typewriter"]) {
         &["JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono"]
-    } else if has(&["serif", "roman", "book", "garamond", "georgia", "times", "cambria", "minion", "baskerville"]) && !n.contains("sans") {
-        &["Source Serif 4", "Liberation Serif", "Merriweather", "Noto Serif", "DejaVu Serif"]
+    } else if has(&[
+        "serif",
+        "roman",
+        "book",
+        "garamond",
+        "georgia",
+        "times",
+        "cambria",
+        "minion",
+        "baskerville",
+    ]) && !n.contains("sans")
+    {
+        &[
+            "Source Serif 4",
+            "Liberation Serif",
+            "Merriweather",
+            "Noto Serif",
+            "DejaVu Serif",
+        ]
     } else {
-        &["Inter", "Source Sans 3", "Open Sans", "Liberation Sans", "Noto Sans", "DejaVu Sans"]
+        &[
+            "Inter",
+            "Source Sans 3",
+            "Open Sans",
+            "Liberation Sans",
+            "Noto Sans",
+            "DejaVu Sans",
+        ]
     };
     out.extend(kind.iter().copied());
     if let Some(w) = shown_with {
         // The font shown now first: choosing it keeps the look and stops the notice.
-        let known: &[&'static str] = &["Carlito", "Caladea", "Liberation Sans", "Liberation Serif", "Liberation Mono", "Source Sans 3", "Source Serif 4", "Inter", "Open Sans", "DejaVu Sans", "Noto Sans", "Arimo", "Tinos", "Cousine"];
+        let known: &[&'static str] = &[
+            "Carlito",
+            "Caladea",
+            "Liberation Sans",
+            "Liberation Serif",
+            "Liberation Mono",
+            "Source Sans 3",
+            "Source Serif 4",
+            "Inter",
+            "Open Sans",
+            "DejaVu Sans",
+            "Noto Sans",
+            "Arimo",
+            "Tinos",
+            "Cousine",
+        ];
         if let Some(k) = known.iter().find(|k| k.eq_ignore_ascii_case(w)) {
             out.insert(0, k);
         }
@@ -660,24 +1062,50 @@ fn error_icon(ui: &mut Ui, red: Color32, size: f32) {
     let p = ui.painter();
     p.circle_filled(r.center(), size / 2.0, red.gamma_multiply(0.18));
     p.circle_filled(r.center(), size * 0.36, red);
-    p.text(r.center(), Align2::CENTER_CENTER, "!", FontId::proportional(size * 0.5), Color32::WHITE);
+    p.text(
+        r.center(),
+        Align2::CENTER_CENTER,
+        "!",
+        FontId::proportional(size * 0.5),
+        Color32::WHITE,
+    );
 }
 
 fn filled_button(ui: &mut Ui, label: &str, red: Color32) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(label).size(15.0).strong().color(Color32::WHITE)).fill(red).corner_radius(8).min_size(vec2(0.0, 36.0)))
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    ui.add(
+        egui::Button::new(
+            RichText::new(label)
+                .size(15.0)
+                .strong()
+                .color(Color32::WHITE),
+        )
+        .fill(red)
+        .corner_radius(8)
+        .min_size(vec2(0.0, 36.0)),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn outline_button(ui: &mut Ui, label: &str, red: Color32) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(label).size(15.0).color(red)).fill(Color32::TRANSPARENT).stroke(Stroke::new(1.5, red)).corner_radius(8).min_size(vec2(0.0, 36.0)))
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    ui.add(
+        egui::Button::new(RichText::new(label).size(15.0).color(red))
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::new(1.5, red))
+            .corner_radius(8)
+            .min_size(vec2(0.0, 36.0)),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 fn close_button(ui: &mut Ui, color: Color32) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::click());
     let p = ui.painter();
     if resp.hovered() {
-        p.rect_filled(r, CornerRadius::same(6), ui.visuals().widgets.hovered.weak_bg_fill);
+        p.rect_filled(
+            r,
+            CornerRadius::same(6),
+            ui.visuals().widgets.hovered.weak_bg_fill,
+        );
     }
     let s = Stroke::new(1.8, color);
     let c = r.center();
@@ -688,7 +1116,15 @@ fn close_button(ui: &mut Ui, color: Color32) -> egui::Response {
 }
 
 /// A row of the card: an icon, a title and a line under it, and an arrow; `fill` highlights it.
-fn option_row(ui: &mut Ui, icon: &str, title: &str, sub: &str, fill: Option<Color32>, c: &Colors, busy: bool) -> egui::Response {
+fn option_row(
+    ui: &mut Ui,
+    icon: &str,
+    title: &str,
+    sub: &str,
+    fill: Option<Color32>,
+    c: &Colors,
+    busy: bool,
+) -> egui::Response {
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(vec2(w, 62.0), Sense::click());
     let p = ui.painter();
@@ -702,14 +1138,47 @@ fn option_row(ui: &mut Ui, icon: &str, title: &str, sub: &str, fill: Option<Colo
         p.rect_filled(rect, CornerRadius::same(10), bg);
     }
     if hovered {
-        p.rect_stroke(rect, CornerRadius::same(10), Stroke::new(1.0, c.border), StrokeKind::Inside);
+        p.rect_stroke(
+            rect,
+            CornerRadius::same(10),
+            Stroke::new(1.0, c.border),
+            StrokeKind::Inside,
+        );
     }
-    let accent = if fill.is_some() { c.red } else { ui.visuals().strong_text_color() };
-    p.text(pos2(rect.left() + 26.0, rect.center().y), Align2::CENTER_CENTER, icon, FontId::proportional(22.0), accent);
+    let accent = if fill.is_some() {
+        c.red
+    } else {
+        ui.visuals().strong_text_color()
+    };
+    p.text(
+        pos2(rect.left() + 26.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(22.0),
+        accent,
+    );
     let title = if busy { "Downloading…" } else { title };
-    p.text(pos2(rect.left() + 52.0, rect.top() + 12.0), Align2::LEFT_TOP, title, FontId::proportional(16.0), accent);
-    p.text(pos2(rect.left() + 52.0, rect.top() + 35.0), Align2::LEFT_TOP, sub, FontId::proportional(13.5), ui.visuals().weak_text_color());
-    p.text(pos2(rect.right() - 16.0, rect.center().y), Align2::CENTER_CENTER, "›", FontId::proportional(22.0), ui.visuals().weak_text_color());
+    p.text(
+        pos2(rect.left() + 52.0, rect.top() + 12.0),
+        Align2::LEFT_TOP,
+        title,
+        FontId::proportional(16.0),
+        accent,
+    );
+    p.text(
+        pos2(rect.left() + 52.0, rect.top() + 35.0),
+        Align2::LEFT_TOP,
+        sub,
+        FontId::proportional(13.5),
+        ui.visuals().weak_text_color(),
+    );
+    p.text(
+        pos2(rect.right() - 16.0, rect.center().y),
+        Align2::CENTER_CENTER,
+        "›",
+        FontId::proportional(22.0),
+        ui.visuals().weak_text_color(),
+    );
     ui.add_space(4.0);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -732,11 +1201,19 @@ mod tests {
     fn font_sites_are_https_and_listed_once() {
         let sites: Vec<&FontSite> = FONT_SITES.iter().flat_map(|(_, s)| s.iter()).collect();
         assert!(sites.len() >= 10, "{}", sites.len());
-        assert!(FONT_SITES.iter().all(|(heading, s)| !heading.is_empty() && !s.is_empty()));
+        assert!(
+            FONT_SITES
+                .iter()
+                .all(|(heading, s)| !heading.is_empty() && !s.is_empty())
+        );
         assert!(FONT_SITES.iter().any(|(heading, _)| *heading == "Bangla"));
         let mut seen = HashSet::new();
         for s in sites {
-            assert!(s.url.starts_with("https://") && !s.url.contains(char::is_whitespace), "{}", s.url);
+            assert!(
+                s.url.starts_with("https://") && !s.url.contains(char::is_whitespace),
+                "{}",
+                s.url
+            );
             assert!(!s.name.is_empty() && !s.about.is_empty(), "{}", s.url);
             assert!(seen.insert(s.url), "listed twice: {}", s.url);
         }
