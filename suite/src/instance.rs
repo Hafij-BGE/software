@@ -32,9 +32,7 @@ fn socket_path() -> PathBuf {
         return PathBuf::from(dir).join("craft-suite.sock");
     }
     use std::os::unix::fs::MetadataExt;
-    let uid = std::fs::metadata("/proc/self")
-        .map(|m| m.uid())
-        .unwrap_or(0);
+    let uid = std::fs::metadata("/proc/self").map(|m| m.uid()).unwrap_or(0);
     std::env::temp_dir().join(format!("craft-suite-{uid}.sock"))
 }
 
@@ -73,9 +71,7 @@ pub fn forward(request: &Request) -> bool {
     if std::fs::symlink_metadata(&path).map(|m| m.uid()).ok() != me {
         return false;
     }
-    let Ok(mut stream) = UnixStream::connect(&path) else {
-        return false;
-    };
+    let Ok(mut stream) = UnixStream::connect(&path) else { return false };
     let mut text = String::new();
     for f in &request.files {
         text.push_str(&format!("open {f}\n"));
@@ -100,10 +96,7 @@ pub fn serve(ctx: egui::Context) -> Option<Receiver<Message>> {
     let listener = match UnixListener::bind(&path) {
         Ok(l) => l,
         Err(e) => {
-            log::warn!(
-                "{}: {e}; files opened elsewhere will start another window",
-                path.display()
-            );
+            log::warn!("{}: {e}; files opened elsewhere will start another window", path.display());
             return None;
         }
     };
@@ -115,15 +108,10 @@ pub fn serve(ctx: egui::Context) -> Option<Receiver<Message>> {
         for stream in listener.incoming().flatten() {
             // A client that never finishes can't hold the listener up, nor send without end.
             let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(5)));
-            for line in BufReader::new(stream.take(1 << 20))
-                .lines()
-                .map_while(Result::ok)
-            {
+            for line in BufReader::new(stream.take(1 << 20)).lines().map_while(Result::ok) {
                 let message = match line.split_once(' ') {
                     Some(("open", p)) => Message::Open(p.to_string()),
-                    Some(("new", k)) => Kind::from_cli(k)
-                        .map(Message::New)
-                        .unwrap_or(Message::Focus),
+                    Some(("new", k)) => Kind::from_cli(k).map(Message::New).unwrap_or(Message::Focus),
                     _ => Message::Focus,
                 };
                 if tx.send(message).is_err() {

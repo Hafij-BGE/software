@@ -17,11 +17,7 @@ const HISTORY: usize = 12;
 const MAX_FILE: u64 = 50 * 1024 * 1024;
 
 fn suite_visuals(app: &SuiteApp, ctx: &egui::Context) -> egui::Visuals {
-    if crate::tabbar::is_dark(app, ctx) {
-        egui::Visuals::dark()
-    } else {
-        egui::Visuals::light()
-    }
+    if crate::tabbar::is_dark(app, ctx) { egui::Visuals::dark() } else { egui::Visuals::light() }
 }
 
 /// The Ask AI button in the tab bar (`size`: its slot). Shown while Ask AI is on.
@@ -35,10 +31,7 @@ pub fn bar_button(app: &mut SuiteApp, ui: &mut Ui, size: egui::Vec2) {
         // Read aloud: the selection, with the Piper voice (Ctrl+Shift+U); Stop while it reads.
         let (read, rest) = slot.split_left_right_at_x(slot.left() + 32.0);
         slot = rest;
-        let r = egui::Rect::from_center_size(
-            read.center(),
-            vec2(28.0, 28.0_f32.min(read.height() - 4.0)),
-        );
+        let r = egui::Rect::from_center_size(read.center(), vec2(28.0, 28.0_f32.min(read.height() - 4.0)));
         let resp = ui.interact(r, ui.id().with("craft_suite_read_aloud"), Sense::click());
         let v = ui.visuals();
         let speaking = app.ai.reader.speaking();
@@ -51,64 +44,24 @@ pub fn bar_button(app: &mut SuiteApp, ui: &mut Ui, size: egui::Vec2) {
         };
         ui.painter().rect_filled(r, CornerRadius::same(8), fill);
         if speaking {
-            ui.painter().rect_filled(
-                egui::Rect::from_center_size(r.center(), vec2(9.0, 9.0)),
-                CornerRadius::same(2),
-                v.text_color(),
-            );
+            ui.painter().rect_filled(egui::Rect::from_center_size(r.center(), vec2(9.0, 9.0)), CornerRadius::same(2), v.text_color());
         } else {
             speaker(ui.painter(), r.center(), v.text_color());
         }
-        let tip = if speaking {
-            "Stop reading (Ctrl+Shift+U)"
-        } else {
-            "Read the selection aloud (Ctrl+Shift+U)"
-        };
+        let tip = if speaking { "Stop reading (Ctrl+Shift+U)" } else { "Read the selection aloud (Ctrl+Shift+U)" };
         if resp.on_hover_text(tip).clicked() {
             toggle_read(app, ui.ctx());
         }
     }
-    let rect = egui::Rect::from_center_size(
-        slot.center(),
-        vec2(slot.width() - 6.0, 28.0_f32.min(slot.height() - 4.0)),
-    );
+    let rect = egui::Rect::from_center_size(slot.center(), vec2(slot.width() - 6.0, 28.0_f32.min(slot.height() - 4.0)));
     let resp = ui.interact(rect, ui.id().with("craft_suite_ask_ai"), Sense::click());
     let v = ui.visuals();
     let open = app.ai.open;
     let accent = v.selection.bg_fill;
-    let fill = if open {
-        accent.gamma_multiply(0.35)
-    } else if resp.hovered() {
-        v.widgets.hovered.weak_bg_fill
-    } else {
-        Color32::TRANSPARENT
-    };
-    ui.painter().rect(
-        rect,
-        CornerRadius::same(8),
-        fill,
-        Stroke::new(
-            1.0,
-            if open {
-                accent
-            } else {
-                v.widgets.noninteractive.bg_stroke.color
-            },
-        ),
-        egui::StrokeKind::Inside,
-    );
-    sparkle(
-        ui.painter(),
-        egui::pos2(rect.left() + 14.0, rect.center().y),
-        accent,
-    );
-    ui.painter().text(
-        egui::pos2(rect.left() + 25.0, rect.center().y),
-        egui::Align2::LEFT_CENTER,
-        "Ask AI",
-        egui::FontId::proportional(13.0),
-        v.text_color(),
-    );
+    let fill = if open { accent.gamma_multiply(0.35) } else if resp.hovered() { v.widgets.hovered.weak_bg_fill } else { Color32::TRANSPARENT };
+    ui.painter().rect(rect, CornerRadius::same(8), fill, Stroke::new(1.0, if open { accent } else { v.widgets.noninteractive.bg_stroke.color }), egui::StrokeKind::Inside);
+    sparkle(ui.painter(), egui::pos2(rect.left() + 14.0, rect.center().y), accent);
+    ui.painter().text(egui::pos2(rect.left() + 25.0, rect.center().y), egui::Align2::LEFT_CENTER, "Ask AI", egui::FontId::proportional(13.0), v.text_color());
     if resp.on_hover_text("Ask AI about this tab (F1)").clicked() {
         app.ai.open = !app.ai.open;
     }
@@ -130,7 +83,7 @@ fn sparkle(p: &egui::Painter, c: egui::Pos2, color: Color32) {
     p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
-/// A speaker with two sound waves, drawn (fonts may lack the 🔊 glyph).
+/// A speaker with two sound waves, drawn (fonts may lack the glyph).
 fn speaker(p: &egui::Painter, c: egui::Pos2, color: Color32) {
     let x = c.x - 4.0;
     let body = vec![
@@ -143,73 +96,30 @@ fn speaker(p: &egui::Painter, c: egui::Pos2, color: Color32) {
     ];
     p.add(egui::Shape::convex_polygon(body, color, Stroke::NONE));
     for (r, a) in [(4.5_f32, 0.9_f32), (8.0, 0.8)] {
-        let pts: Vec<egui::Pos2> = (0..=10)
-            .map(|i| {
-                let t = -a + 2.0 * a * i as f32 / 10.0;
-                egui::pos2(x + 3.0 + r * t.cos(), c.y + r * t.sin())
-            })
-            .collect();
+        let pts: Vec<egui::Pos2> = (0..=10).map(|i| egui::pos2(x + 3.0 + r * (-a + 2.0 * a * i as f32 / 10.0).cos(), c.y + r * (-a + 2.0 * a * i as f32 / 10.0).sin())).collect();
         p.add(egui::Shape::line(pts, Stroke::new(1.4, color)));
     }
 }
 
 /// A frameless button with a drawn icon before its label.
-fn icon_button(
-    ui: &mut egui::Ui,
-    label: &str,
-    strong: bool,
-    icon: fn(&egui::Painter, egui::Pos2, Color32),
-    color: Color32,
-) -> egui::Response {
+fn icon_button(ui: &mut egui::Ui, label: &str, strong: bool, icon: fn(&egui::Painter, egui::Pos2, Color32), color: Color32) -> egui::Response {
     // Room for the icon: spaces before the label, the icon painted over them.
     let text = RichText::new(format!("     {label}"));
-    let resp = ui.add(
-        egui::Button::new(if strong { text.strong() } else { text })
-            .frame(false)
-            .min_size(egui::vec2(0.0, 26.0)),
-    );
-    icon(
-        ui.painter(),
-        egui::pos2(resp.rect.left() + 13.0, resp.rect.center().y),
-        color,
-    );
+    let resp = ui.add(egui::Button::new(if strong { text.strong() } else { text }).frame(false).min_size(egui::vec2(0.0, 26.0)));
+    icon(ui.painter(), egui::pos2(resp.rect.left() + 13.0, resp.rect.center().y), color);
     resp
 }
 
 /// The width the bar button takes.
 /// Ask AI (84) and, on Linux, the Read aloud button beside it (32).
-pub const BUTTON_W: f32 = if cfg!(all(unix, not(target_os = "macos"))) {
-    116.0
-} else {
-    84.0
-};
+pub const BUTTON_W: f32 = if cfg!(all(unix, not(target_os = "macos"))) { 116.0 } else { 84.0 };
 
 fn suggestions(kind: Kind) -> &'static [&'static str] {
     match kind {
-        Kind::Word => &[
-            "Summarise this document",
-            "Suggest a clearer title",
-            "Improve the selected text",
-            "Make an outline with headings",
-        ],
-        Kind::Deck => &[
-            "Summarise this presentation",
-            "Suggest a slide outline for this topic",
-            "Write speaker notes for the current slide",
-            "Add a closing slide with key takeaways",
-        ],
-        Kind::Grid => &[
-            "Analyse this sheet",
-            "Explain what this sheet shows",
-            "Suggest a chart for this data",
-            "Add a total row",
-        ],
-        Kind::Mark => &[
-            "Summarise this document",
-            "Improve the selected text",
-            "Make an outline with headings",
-            "Add a table of contents at the end",
-        ],
+        Kind::Word => &["Summarise this document", "Suggest a clearer title", "Improve the selected text", "Make an outline with headings"],
+        Kind::Deck => &["Summarise this presentation", "Suggest a slide outline for this topic", "Write speaker notes for the current slide", "Add a closing slide with key takeaways"],
+        Kind::Grid => &["Analyse this sheet", "Explain what this sheet shows", "Suggest a chart for this data", "Add a total row"],
+        Kind::Mark => &["Summarise this document", "Improve the selected text", "Make an outline with headings", "Add a table of contents at the end"],
         _ => &["What can you help me with?", "Attach a CSV file to analyse"],
     }
 }
@@ -230,17 +140,7 @@ pub fn panel(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame) {
         .resizable(true)
         .default_size(width)
         .size_range(300.0..=900.0)
-        .frame(
-            egui::Frame::NONE
-                .fill(pal.page)
-                .stroke(Stroke::new(1.0, pal.border))
-                .inner_margin(egui::Margin {
-                    left: 14,
-                    right: 12,
-                    top: 10,
-                    bottom: 10,
-                }),
-        )
+        .frame(egui::Frame::NONE.fill(pal.page).stroke(Stroke::new(1.0, pal.border)).inner_margin(egui::Margin { left: 14, right: 12, top: 10, bottom: 10 }))
         .show(ui, |ui| {
             *ui.visuals_mut() = visuals.clone();
             ui.style_mut().override_font_id = None;
@@ -268,12 +168,7 @@ pub fn send_selection(app: &mut SuiteApp, ctx: &egui::Context) {
 fn send_selection_with(app: &mut SuiteApp, ctx: &egui::Context, task: Option<&str>) {
     let (chat_id, kind) = active_chat(app);
     let title = app.tab(app.active).map(|t| t.title()).unwrap_or_default();
-    let text = match app
-        .tabs
-        .iter_mut()
-        .find(|t| t.id == chat_id)
-        .map(|t| &mut t.content)
-    {
+    let text = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
         Some(Content::Doc(doc)) => context::selected_text(doc),
         _ => String::new(),
     };
@@ -290,15 +185,8 @@ fn send_selection_with(app: &mut SuiteApp, ctx: &egui::Context, task: Option<&st
     #[cfg(feature = "markd")]
     if app.ai.config.web {
         app.ai.web.insert(ctx, &prompt);
-        let then = if task.is_some() {
-            "Press Send there."
-        } else {
-            "Add your question, then press Send there."
-        };
-        app.message(
-            ctx,
-            format!("Added to the site's prompt box (and copied). {then}"),
-        );
+        let then = if task.is_some() { "Press Send there." } else { "Add your question, then press Send there." };
+        app.message(ctx, format!("Added to the site's prompt box (and copied). {then}"));
         return;
     }
     if task.is_some() {
@@ -310,145 +198,232 @@ fn send_selection_with(app: &mut SuiteApp, ctx: &egui::Context, task: Option<&st
         chat.input.push_str("\n\n");
     }
     chat.input.push_str(&prompt);
-    app.message(
-        ctx,
-        "Added to the Ask AI box. Add your question, then press Send.",
-    );
+    app.message(ctx, "Added to the Ask AI box. Add your question, then press Send.");
 }
 
-/// The floating Ask AI bar's buttons: (label, task; `None` asks your own question).
+/// The Ask AI items under the right-click menu: (label, task; `None` asks your own question).
 const FLOAT_TASKS: &[(&str, Option<&str>)] = &[
     ("Ask AI", None),
     ("Explain", Some("Explain this in simple words.")),
     ("Summarize", Some("Summarize this in a few sentences.")),
-    (
-        "Improve",
-        Some("Improve the writing of this, keeping its meaning. Give only the improved text."),
-    ),
-    (
-        "Translate",
-        Some(
-            "Translate this into English (or, if it is English, into Turkish). Give only the translation.",
-        ),
-    ),
+    ("Improve", Some("Improve the writing of this, keeping its meaning. Give only the improved text.")),
+    ("Translate", Some("Translate this into English (or, if it is English, into Turkish). Give only the translation.")),
 ];
 
-/// The floating Ask AI bar: shown by the pointer after you select text with the mouse in a tab
-/// (Settings › Ask AI › Floating bar). A click elsewhere, a key, or another tab puts it away.
+/// The Ask AI items under a tab's right-click menu: when you right-click a selection, they show
+/// joined to the bottom of the app's own context menu (Settings › Ask AI › Right-click menu), and
+/// go away with it.
 pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     if !app.ai.config.enabled || !app.ai.config.float_bar || app.presenting() {
         app.ai.float = None;
         return;
     }
-    let (released, pressed, at, typed) = ctx.input(|i| {
-        (
-            i.pointer.primary_released(),
-            i.pointer.any_pressed(),
-            i.pointer.interact_pos(),
-            i.events.iter().any(|e| {
-                matches!(
-                    e,
-                    egui::Event::Key { pressed: true, .. } | egui::Event::Text(_)
-                )
-            }),
-        )
-    });
-    let over_bar = |at: Option<egui::Pos2>, bar: Option<egui::Rect>| matches!((at, bar), (Some(p), Some(r)) if r.contains(p));
-    if let Some(f) = &app.ai.float
-        && (f.tab != app.active || typed || (pressed && !over_bar(at, f.rect)))
-    {
+    let (right, at) = ctx.input(|i| (i.pointer.secondary_released(), i.pointer.interact_pos()));
+    if app.ai.float.as_ref().is_some_and(|f| f.tab != app.active) {
         app.ai.float = None;
     }
-    // A mouse selection ends on release; the tab sets its selection in this pass, so look on the next.
-    if released && !over_bar(at, app.ai.float.as_ref().and_then(|f| f.rect)) {
-        app.ai.float_check = at.map(|p| (p, app.active, 2));
+    // A right-click on a selection: the app opens its menu in this pass; look for it on the next.
+    if right && let Some(p) = at {
+        let has = match app.tabs.iter_mut().find(|t| t.id == app.active).map(|t| &mut t.content) {
+            Some(Content::Doc(doc)) => !context::selected_text(doc).trim().is_empty(),
+            _ => false,
+        };
+        app.ai.float = has.then(|| super::Float { at: p, tab: app.active, rect: None, menu: None, wait: 8 });
         ctx.request_repaint();
     }
-    if let Some((p, tab, n)) = app.ai.float_check.take() {
-        if n > 1 {
-            app.ai.float_check = Some((p, tab, n - 1));
-            ctx.request_repaint();
-        } else if tab == app.active {
-            let has = match app
-                .tabs
-                .iter_mut()
-                .find(|t| t.id == tab)
-                .map(|t| &mut t.content)
-            {
-                Some(Content::Doc(doc)) => !context::selected_text(doc).trim().is_empty(),
-                _ => false,
-            };
-            if has {
-                app.ai.float = Some(super::Float {
-                    at: p,
-                    tab,
-                    rect: None,
-                });
+    let Some(f) = &mut app.ai.float else { return };
+    let ours = egui::Id::new("craft_suite_ai_float");
+    // The menu: the window just opened under the pointer.
+    if f.menu.is_none() {
+        // The window whose corner is nearest the click (a menu opens there; the app's mini
+        // toolbar, also new, sits above it).
+        let at = f.at;
+        let layer = ctx.memory(|m| {
+            m.areas()
+                .visible_layer_ids()
+                .into_iter()
+                .filter(|l| l.id != ours && l.order == egui::Order::Foreground)
+                .filter_map(|l| m.area_rect(l.id).map(|r| (l, r)))
+                .filter(|(_, r)| r.min.y >= at.y - 40.0 && r.expand(4.0).contains(at + egui::vec2(4.0, 4.0)) || r.min.distance(at) < 24.0)
+                .min_by(|a, b| a.1.min.distance(at).total_cmp(&b.1.min.distance(at)))
+                .map(|(l, _)| l)
+        });
+        match layer {
+            Some(l) => f.menu = Some(l),
+            None if f.wait > 0 => {
+                f.wait -= 1;
+                ctx.request_repaint();
+                return;
+            }
+            None => {
+                app.ai.float = None;
+                return;
             }
         }
     }
-    let Some(f) = &app.ai.float else { return };
-    // Below the pointer, clear of the app's own formatting bar above the selection.
-    let pos = f.at + egui::vec2(-20.0, 18.0);
+    let Some(layer) = f.menu else { return };
+    let menu = ctx.memory(|m| m.areas().is_visible(&layer).then(|| m.area_rect(layer.id)).flatten());
+    // A press on our items may close the app's menu before the click ends: stay until it does.
+    let held = ctx.input(|i| (i.pointer.any_down() || i.pointer.any_released()) && i.pointer.interact_pos().zip(f.rect).is_some_and(|(p, r)| r.contains(p)));
+    let (pos, pivot, width, joined) = match (menu, f.rect) {
+        (Some(menu), _) => {
+            // Under the menu, as wide as it; above it when the screen ends below.
+            // Under the menu; beside it, level with its foot, when the screen ends below (above,
+            // the app's mini toolbar may sit).
+            let h = f.rect.map_or(210.0, |r| r.height());
+            let below = menu.bottom() + h + 4.0 < ctx.content_rect().bottom();
+            // Joined: over the menu's bottom padding and rounded corners, so the two read as one menu.
+            let (pos, pivot) = if below { (menu.left_bottom() - egui::vec2(0.0, JOIN), egui::Align2::LEFT_TOP) } else { (menu.right_bottom() + egui::vec2(2.0, 0.0), egui::Align2::LEFT_BOTTOM) };
+            (pos, pivot, menu.width(), below)
+        }
+        (None, Some(r)) if held => (r.min, egui::Align2::LEFT_TOP, r.width(), false),
+        _ => {
+            app.ai.float = None;
+            return;
+        }
+    };
     let mut picked = None;
     let mut read = false;
-    let area = egui::Area::new(egui::Id::new("craft_suite_ai_float"))
-        .order(egui::Order::Foreground)
-        .fixed_pos(pos)
-        .constrain(true)
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .corner_radius(egui::CornerRadius::same(10))
-                .inner_margin(egui::Margin::symmetric(6, 4))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 2.0;
-                        for (i, (label, task)) in FLOAT_TASKS.iter().enumerate() {
-                            let resp = if i == 0 {
-                                icon_button(
-                                    ui,
-                                    label,
-                                    true,
-                                    sparkle,
-                                    ui.visuals().selection.bg_fill,
-                                )
-                            } else {
-                                ui.add(
-                                    egui::Button::new(*label)
-                                        .frame(false)
-                                        .min_size(egui::vec2(0.0, 26.0)),
-                                )
-                            };
-                            if resp.clicked() {
-                                picked = Some(*task);
-                            }
-                        }
-                        #[cfg(all(unix, not(target_os = "macos")))]
-                        if icon_button(ui, "Read aloud", false, speaker, ui.visuals().text_color())
-                            .on_hover_text(
-                                "Read the selection with your Piper voice (as in Inkwell PDF)",
-                            )
-                            .clicked()
-                        {
-                            read = true;
-                        }
-                    });
-                });
+    // Above the app's menu (both are Foreground windows), so the join hides its bottom edge.
+    let area = egui::Area::new(ours).order(egui::Order::Tooltip).fixed_pos(pos).pivot(pivot).constrain(true).show(ctx, |ui| {
+        let style = ui.style().clone();
+        let mut frame = egui::Frame::menu(&style);
+        let r = frame.corner_radius;
+        if joined {
+            // Square top corners and no shadow above: it continues the menu.
+            frame.corner_radius = CornerRadius { nw: 0, ne: 0, sw: r.sw, se: r.se };
+            frame.shadow.offset[1] = frame.shadow.offset[1].max(frame.shadow.blur as i8 / 2);
+        }
+        let inner = width - f32::from(frame.inner_margin.leftf() as i8) - frame.inner_margin.rightf() - 2.0 * frame.stroke.width;
+        frame.show(ui, |ui| {
+            ui.set_width(inner);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if joined {
+                // Cover the menu's bottom border, then the divider the picture has.
+                let top = ui.max_rect().top() - frame.inner_margin.topf();
+                let x = ui.max_rect().x_range().expand(frame.inner_margin.leftf() - frame.stroke.width);
+                ui.painter().rect_filled(egui::Rect::from_x_y_ranges(x, top - JOIN..=top + 1.0), 0.0, frame.fill);
+            }
+            ui.add_space(2.0);
+            let line = ui.visuals().widgets.noninteractive.bg_stroke;
+            let (sep, _) = ui.allocate_exact_size(egui::vec2(inner, 7.0), Sense::hover());
+            ui.painter().hline(sep.x_range().shrink(6.0), sep.center().y, line);
+            for (i, (label, task)) in FLOAT_TASKS.iter().enumerate() {
+                let resp = menu_item(ui, label, ICONS[i], i == 0);
+                if resp.clicked() {
+                    picked = Some(*task);
+                }
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            if menu_item(ui, "Read aloud    Ctrl+Shift+U", speaker_color, false).on_hover_text("Read the selection with your Piper voice (as in Inkwell PDF)").clicked() {
+                read = true;
+            }
+            ui.add_space(2.0);
         });
+    });
+    // Keep the menu's popup open while the pointer works in ours.
+    ctx.move_to_top(area.response.layer_id);
     if let Some(f) = &mut app.ai.float {
         f.rect = Some(area.response.rect);
     }
-    if let Some(task) = picked {
+    if picked.is_some() || read {
         app.ai.float = None;
+        // The app's menu closes by itself: the click was outside it.
+    }
+    if let Some(task) = picked {
         send_selection_with(app, ctx, task);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     if read {
-        app.ai.float = None;
         read_selection(app, ctx);
     }
     #[cfg(not(all(unix, not(target_os = "macos"))))]
     let _ = read;
+}
+
+/// How far the items overlap the app's menu when joined under it (its bottom padding and corners).
+const JOIN: f32 = 5.0;
+
+/// The items' coloured icons, in FLOAT_TASKS order.
+const ICONS: [fn(&egui::Painter, egui::Pos2); 5] = [sparkle_color, explain_icon, summary_icon, pencil_icon, translate_icon];
+
+const PURPLE: Color32 = Color32::from_rgb(124, 77, 255);
+const BLUE: Color32 = Color32::from_rgb(25, 118, 230);
+
+fn sparkle_color(p: &egui::Painter, c: egui::Pos2) {
+    sparkle(p, c, PURPLE);
+    sparkle(p, c + egui::vec2(6.5, -6.0), BLUE.gamma_multiply(0.9));
+}
+
+fn speaker_color(p: &egui::Painter, c: egui::Pos2) {
+    speaker(p, c, PURPLE);
+}
+
+/// A speech bubble with two dots.
+fn explain_icon(p: &egui::Painter, c: egui::Pos2) {
+    let s = Stroke::new(1.5, PURPLE);
+    p.circle_stroke(c, 7.0, s);
+    p.line_segment([c + egui::vec2(-4.0, 5.5), c + egui::vec2(-7.0, 8.5)], s);
+    for dx in [-3.0, 0.0, 3.0] {
+        p.circle_filled(c + egui::vec2(dx, 0.0), 1.1, Color32::from_rgb(0, 150, 160));
+    }
+}
+
+/// Two pages with lines.
+fn summary_icon(p: &egui::Painter, c: egui::Pos2) {
+    let plum = Color32::from_rgb(142, 36, 120);
+    let s = Stroke::new(1.4, plum);
+    p.rect_stroke(egui::Rect::from_center_size(c + egui::vec2(-2.5, -2.0), egui::vec2(10.0, 12.0)), 1.5, s, egui::StrokeKind::Middle);
+    let front = egui::Rect::from_center_size(c + egui::vec2(2.5, 2.5), egui::vec2(10.0, 12.0));
+    p.rect(front, 1.5, p.ctx().global_style().visuals.window_fill, s, egui::StrokeKind::Middle);
+    for dy in [-2.5, 0.5, 3.5] {
+        p.hline(front.x_range().shrink(2.5), front.center().y + dy, Stroke::new(1.2, plum));
+    }
+}
+
+/// An orange pencil.
+fn pencil_icon(p: &egui::Painter, c: egui::Pos2) {
+    let d = egui::vec2(0.707, -0.707);
+    let n = egui::vec2(0.707, 0.707);
+    let a = c - d * 7.0;
+    let b = c + d * 6.0;
+    let body = vec![a + d * 3.0 + n * 2.6, b + n * 2.6, b - n * 2.6, a + d * 3.0 - n * 2.6];
+    p.add(egui::Shape::convex_polygon(body, Color32::from_rgb(245, 150, 30), Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(vec![a, a + d * 3.0 + n * 2.6, a + d * 3.0 - n * 2.6], Color32::from_rgb(90, 60, 40), Stroke::NONE));
+    p.line_segment([b + n * 2.6, b - n * 2.6], Stroke::new(2.0, Color32::from_rgb(230, 90, 90)));
+}
+
+/// A big blue A and a small dark a: one language into another.
+fn translate_icon(p: &egui::Painter, c: egui::Pos2) {
+    p.text(c + egui::vec2(-3.0, -2.0), egui::Align2::CENTER_CENTER, "A", egui::FontId::proportional(14.0), BLUE);
+    p.text(c + egui::vec2(4.5, 4.0), egui::Align2::CENTER_CENTER, "a", egui::FontId::proportional(11.0), p.ctx().global_style().visuals.text_color());
+}
+
+/// A row like the context menu's own: full width, the icon in the icon column, a hover fill.
+/// `lead`: the first row, tinted and with a › (it opens Ask AI with the selection).
+fn menu_item(ui: &mut egui::Ui, label: &str, icon: fn(&egui::Painter, egui::Pos2), lead: bool) -> egui::Response {
+    let (text, keys) = label.split_once("    ").map_or((label, ""), |(t, k)| (t, k.trim()));
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), Sense::click());
+    let v = ui.visuals();
+    let tint = PURPLE.gamma_multiply(if resp.hovered() { 0.22 } else { 0.12 });
+    if lead {
+        ui.painter().rect_filled(rect.shrink2(egui::vec2(2.0, 1.0)), CornerRadius::same(6), tint);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(rect.shrink2(egui::vec2(2.0, 1.0)), CornerRadius::same(6), v.widgets.hovered.weak_bg_fill);
+    }
+    icon(ui.painter(), egui::pos2(rect.left() + 16.0, rect.center().y));
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let label = if lead { egui::RichText::new(text).strong().text().to_string() } else { text.to_string() };
+    ui.painter().text(egui::pos2(rect.left() + 36.0, rect.center().y), egui::Align2::LEFT_CENTER, label, font.clone(), v.text_color());
+    if lead {
+        let x = rect.right() - 14.0;
+        let s = Stroke::new(1.5, v.text_color());
+        ui.painter().line_segment([egui::pos2(x - 2.5, rect.center().y - 4.5), egui::pos2(x + 2.0, rect.center().y)], s);
+        ui.painter().line_segment([egui::pos2(x + 2.0, rect.center().y), egui::pos2(x - 2.5, rect.center().y + 4.5)], s);
+    } else if !keys.is_empty() {
+        ui.painter().text(egui::pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
+    }
+    resp
 }
 
 /// Read aloud on or off: reads the selection, or stops reading (the button, Ctrl+Shift+U).
@@ -465,29 +440,17 @@ pub fn toggle_read(app: &mut SuiteApp, ctx: &egui::Context) {
 #[cfg(all(unix, not(target_os = "macos")))]
 fn read_selection(app: &mut SuiteApp, ctx: &egui::Context) {
     let (chat_id, _) = active_chat(app);
-    let text = match app
-        .tabs
-        .iter_mut()
-        .find(|t| t.id == chat_id)
-        .map(|t| &mut t.content)
-    {
+    let text = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
         Some(Content::Doc(doc)) => context::selected_text(doc),
         _ => String::new(),
     };
     if text.trim().is_empty() {
-        app.message(
-            ctx,
-            "Select some text first, then Read aloud (Ctrl+Shift+U).",
-        );
+        app.message(ctx, "Select some text first, then Read aloud (Ctrl+Shift+U).");
         return;
     }
     let c = ctx.clone();
     let voice = app.ai.config.read_voice.clone();
-    if let Err(e) = app
-        .ai
-        .reader
-        .speak(&text, &voice, move || c.request_repaint())
-    {
+    if let Err(e) = app.ai.reader.speak(&text, &voice, move || c.request_repaint()) {
         app.message(ctx, e);
     }
 }
@@ -504,19 +467,16 @@ pub fn reading_pill(app: &mut SuiteApp, ctx: &egui::Context) {
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -48.0))
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style())
-                .corner_radius(egui::CornerRadius::same(16))
-                .inner_margin(egui::Margin::symmetric(12, 6))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
-                        speaker(ui.painter(), r.center(), ui.visuals().text_color());
-                        ui.label("Reading aloud…");
-                        if ui.button("Stop").clicked() {
-                            stop = true;
-                        }
-                    });
+            egui::Frame::popup(ui.style()).corner_radius(egui::CornerRadius::same(16)).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                    speaker(ui.painter(), r.center(), ui.visuals().text_color());
+                    ui.label("Reading aloud…");
+                    if ui.button("Stop").clicked() {
+                        stop = true;
+                    }
                 });
+            });
         });
     let _ = screen;
     if stop {
@@ -530,12 +490,8 @@ fn mode_switch(app: &mut SuiteApp, ui: &mut Ui) {
     #[cfg(feature = "markd")]
     {
         ui.add_space(6.0);
-        ui.selectable_value(&mut app.ai.config.web, false, "Chat")
-            .on_hover_text(
-                "Answers through your AI keys (Settings › Ask AI), and can change the document",
-            );
-        ui.selectable_value(&mut app.ai.config.web, true, "Web")
-            .on_hover_text("Gemini, ChatGPT, Claude… with your own sign-in; no key needed");
+        ui.selectable_value(&mut app.ai.config.web, false, "Chat").on_hover_text("Answers through your AI keys (Settings › Ask AI), and can change the document");
+        ui.selectable_value(&mut app.ai.config.web, true, "Web").on_hover_text("Gemini, ChatGPT, Claude… with your own sign-in; no key needed");
     }
     #[cfg(not(feature = "markd"))]
     let _ = (app, ui);
@@ -549,18 +505,10 @@ fn web_body(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame, chat_id: u64
         ui.label(RichText::new("Ask AI").size(17.0).strong());
         mode_switch(app, ui);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(egui::Button::new(RichText::new("×").size(16.0)).frame(false))
-                .on_hover_text("Close the panel")
-                .clicked()
-            {
+            if ui.add(egui::Button::new(RichText::new("×").size(16.0)).frame(false)).on_hover_text("Close the panel").clicked() {
                 app.ai.open = false;
             }
-            if ui
-                .button("New chat")
-                .on_hover_text("Back to the site's start page")
-                .clicked()
-            {
+            if ui.button("New chat").on_hover_text("Back to the site's start page").clicked() {
                 let site = app.ai.config.web_site.clone();
                 app.ai.web.home(&site);
             }
@@ -591,37 +539,18 @@ fn web_body(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame, chat_id: u64
     });
     app.ai.config.web_site = site.clone();
     if let Some(selection) = send {
-        let text = match app
-            .tabs
-            .iter_mut()
-            .find(|t| t.id == chat_id)
-            .map(|t| &mut t.content)
-        {
+        let text = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
             Some(Content::Doc(doc)) if selection => context::selected_text(doc),
             Some(Content::Doc(doc)) => context::gather(doc, title, false).prompt,
             _ => String::new(),
         };
         let ctx = ui.ctx().clone();
         if text.trim().is_empty() {
-            app.message(
-                &ctx,
-                if selection {
-                    "Select some text first."
-                } else {
-                    "This tab has no text to send."
-                },
-            );
+            app.message(&ctx, if selection { "Select some text first." } else { "This tab has no text to send." });
         } else {
-            let text = if selection {
-                format!("From \"{title}\":\n\n\"{}\"\n\n", text.trim())
-            } else {
-                format!("{}\n\n", text.trim())
-            };
+            let text = if selection { format!("From \"{title}\":\n\n\"{}\"\n\n", text.trim()) } else { format!("{}\n\n", text.trim()) };
             app.ai.web.insert(&ctx, &text);
-            app.message(
-                &ctx,
-                "Added to the site's prompt box (and copied). Edit it, then press Send there.",
-            );
+            app.message(&ctx, "Added to the site's prompt box (and copied). Edit it, then press Send there.");
         }
     }
     ui.add_space(6.0);
@@ -634,34 +563,17 @@ fn web_body(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame, chat_id: u64
     app.ai.web.place(ui, frame, rect, &site);
 }
 
-fn body(
-    app: &mut SuiteApp,
-    ui: &mut Ui,
-    chat_id: u64,
-    kind: Kind,
-    title: &str,
-    pal: &crate::tabbar::Palette,
-) {
+fn body(app: &mut SuiteApp, ui: &mut Ui, chat_id: u64, kind: Kind, title: &str, pal: &crate::tabbar::Palette) {
     // ---- header
     ui.horizontal(|ui| {
         ui.label(RichText::new("Ask AI").size(17.0).strong());
         mode_switch(app, ui);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(egui::Button::new(RichText::new("×").size(16.0)).frame(false))
-                .on_hover_text("Close the panel")
-                .clicked()
-            {
+            if ui.add(egui::Button::new(RichText::new("×").size(16.0)).frame(false)).on_hover_text("Close the panel").clicked() {
                 app.ai.open = false;
             }
             let chat = app.ai.chat(chat_id, kind);
-            if ui
-                .add_enabled(
-                    !chat.msgs.is_empty() || chat.data.is_some(),
-                    egui::Button::new("New chat"),
-                )
-                .clicked()
-            {
+            if ui.add_enabled(!chat.msgs.is_empty() || chat.data.is_some(), egui::Button::new("New chat")).clicked() {
                 if let Some(p) = chat.pending.take() {
                     p.store(true, Ordering::Relaxed);
                 }
@@ -670,11 +582,7 @@ fn body(
             }
         });
     });
-    let about = if chat_id == GENERAL {
-        "General: no document".to_string()
-    } else {
-        format!("{}: {title}", kind.noun())
-    };
+    let about = if chat_id == GENERAL { "General: no document".to_string() } else { format!("{}: {title}", kind.noun()) };
     let chat = app.ai.chat(chat_id, kind);
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(about).size(12.5).weak());
@@ -811,11 +719,7 @@ fn body(
         analyse_sheet(app, chat_id, kind);
     }
     if let Some(i) = dismiss
-        && let Some(m) = app
-            .ai
-            .chats
-            .get_mut(&chat_id)
-            .and_then(|c| c.msgs.get_mut(i))
+        && let Some(m) = app.ai.chats.get_mut(&chat_id).and_then(|c| c.msgs.get_mut(i))
     {
         m.applied = Some(Err("Dismissed.".into()));
     }
@@ -827,52 +731,32 @@ fn body(
     }
 }
 
-fn message(
-    ui: &mut Ui,
-    pal: &crate::tabbar::Palette,
-    m: &Msg,
-    i: usize,
-    apply: &mut Option<usize>,
-    dismiss: &mut Option<usize>,
-) {
+fn message(ui: &mut Ui, pal: &crate::tabbar::Palette, m: &Msg, i: usize, apply: &mut Option<usize>, dismiss: &mut Option<usize>) {
     let v = ui.visuals().clone();
     match m.role {
         Role::User => {
             ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                egui::Frame::NONE
-                    .fill(v.selection.bg_fill.gamma_multiply(0.25))
-                    .corner_radius(10)
-                    .inner_margin(egui::Margin::symmetric(10, 7))
-                    .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width() * 0.85);
-                        ui.add(egui::Label::new(RichText::new(&m.text).size(13.5)).wrap());
-                    });
+                egui::Frame::NONE.fill(v.selection.bg_fill.gamma_multiply(0.25)).corner_radius(10).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+                    ui.set_max_width(ui.available_width() * 0.85);
+                    ui.add(egui::Label::new(RichText::new(&m.text).size(13.5)).wrap());
+                });
                 for n in &m.notes {
                     ui.label(RichText::new(n).size(11.0).weak());
                 }
             });
         }
         Role::Note | Role::Error => {
-            let color = if m.role == Role::Error {
-                Color32::from_rgb(0xd0, 0x3b, 0x2f)
-            } else {
-                v.weak_text_color()
-            };
-            egui::Frame::NONE
-                .fill(pal.card)
-                .stroke(Stroke::new(1.0, pal.border))
-                .corner_radius(10)
-                .inner_margin(10)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if !m.text.is_empty() {
-                        ui.label(RichText::new(&m.text).size(13.0).color(color));
-                    }
-                    if let Some((name, s)) = &m.stats {
-                        stats_table(ui, name, s);
-                    }
-                    notes(ui, m, i);
-                });
+            let color = if m.role == Role::Error { Color32::from_rgb(0xd0, 0x3b, 0x2f) } else { v.weak_text_color() };
+            egui::Frame::NONE.fill(pal.card).stroke(Stroke::new(1.0, pal.border)).corner_radius(10).inner_margin(10).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if !m.text.is_empty() {
+                    ui.label(RichText::new(&m.text).size(13.0).color(color));
+                }
+                if let Some((name, s)) = &m.stats {
+                    stats_table(ui, name, s);
+                }
+                notes(ui, m, i);
+            });
         }
         Role::Assistant => {
             egui::Frame::NONE.fill(pal.card).stroke(Stroke::new(1.0, pal.border)).corner_radius(10).inner_margin(10).show(ui, |ui| {
@@ -930,145 +814,58 @@ fn notes(ui: &mut Ui, m: &Msg, i: usize) {
     if m.notes.is_empty() {
         return;
     }
-    let label = if m.role == Role::Assistant {
-        format!("Switched channels ({})", m.notes.len())
-    } else {
-        format!("What happened ({})", m.notes.len())
-    };
-    egui::CollapsingHeader::new(RichText::new(label).size(11.5).weak())
-        .id_salt(("ai_notes", i))
-        .default_open(m.role == Role::Error)
-        .show(ui, |ui| {
-            for n in &m.notes {
-                ui.label(RichText::new(format!("• {n}")).size(11.5).weak());
-            }
-        });
+    let label = if m.role == Role::Assistant { format!("Switched channels ({})", m.notes.len()) } else { format!("What happened ({})", m.notes.len()) };
+    egui::CollapsingHeader::new(RichText::new(label).size(11.5).weak()).id_salt(("ai_notes", i)).default_open(m.role == Role::Error).show(ui, |ui| {
+        for n in &m.notes {
+            ui.label(RichText::new(format!("• {n}")).size(11.5).weak());
+        }
+    });
 }
 
 fn stats_table(ui: &mut Ui, name: &str, s: &Summary) {
-    ui.label(
-        RichText::new(format!(
-            "{name}: {} rows, {} columns",
-            s.rows,
-            s.columns.len()
-        ))
-        .strong()
-        .size(13.0),
-    );
-    egui::ScrollArea::horizontal()
-        .id_salt(("ai_stats", name))
-        .show(ui, |ui| {
-            egui::Grid::new(("ai_stats_grid", name))
-                .striped(true)
-                .spacing([10.0, 3.0])
-                .show(ui, |ui| {
-                    for h in [
-                        "Column",
-                        "n",
-                        "Missing",
-                        "Mean ± SD",
-                        "Median (IQR)",
-                        "Min – Max",
-                    ] {
-                        ui.label(RichText::new(h).strong().size(12.0));
+    ui.label(RichText::new(format!("{name}: {} rows, {} columns", s.rows, s.columns.len())).strong().size(13.0));
+    egui::ScrollArea::horizontal().id_salt(("ai_stats", name)).show(ui, |ui| {
+        egui::Grid::new(("ai_stats_grid", name)).striped(true).spacing([10.0, 3.0]).show(ui, |ui| {
+            for h in ["Column", "n", "Missing", "Mean ± SD", "Median (IQR)", "Min – Max"] {
+                ui.label(RichText::new(h).strong().size(12.0));
+            }
+            ui.end_row();
+            for c in &s.columns {
+                ui.label(RichText::new(&c.name).size(12.0));
+                ui.label(RichText::new(c.n.to_string()).size(12.0));
+                ui.label(RichText::new(c.missing.to_string()).size(12.0));
+                match &c.numeric {
+                    Some(x) => {
+                        ui.label(RichText::new(format!("{} ± {}", stats::fmt(x.mean), x.sd.map(stats::fmt).unwrap_or("–".into()))).size(12.0));
+                        ui.label(RichText::new(format!("{} ({} – {})", stats::fmt(x.median), stats::fmt(x.q1), stats::fmt(x.q3))).size(12.0));
+                        ui.label(RichText::new(format!("{} – {}", stats::fmt(x.min), stats::fmt(x.max))).size(12.0));
                     }
-                    ui.end_row();
-                    for c in &s.columns {
-                        ui.label(RichText::new(&c.name).size(12.0));
-                        ui.label(RichText::new(c.n.to_string()).size(12.0));
-                        ui.label(RichText::new(c.missing.to_string()).size(12.0));
-                        match &c.numeric {
-                            Some(x) => {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} ± {}",
-                                        stats::fmt(x.mean),
-                                        x.sd.map(stats::fmt).unwrap_or("–".into())
-                                    ))
-                                    .size(12.0),
-                                );
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} ({} – {})",
-                                        stats::fmt(x.median),
-                                        stats::fmt(x.q1),
-                                        stats::fmt(x.q3)
-                                    ))
-                                    .size(12.0),
-                                );
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} – {}",
-                                        stats::fmt(x.min),
-                                        stats::fmt(x.max)
-                                    ))
-                                    .size(12.0),
-                                );
-                            }
-                            None => {
-                                let top: Vec<String> = c
-                                    .top
-                                    .iter()
-                                    .take(3)
-                                    .map(|(v, n)| format!("{v} ({n})"))
-                                    .collect();
-                                ui.label(
-                                    RichText::new(format!("text, {} values", c.distinct))
-                                        .size(12.0)
-                                        .weak(),
-                                );
-                                ui.label(RichText::new(top.join(", ")).size(12.0).weak());
-                                ui.label("");
-                            }
-                        }
-                        ui.end_row();
+                    None => {
+                        let top: Vec<String> = c.top.iter().take(3).map(|(v, n)| format!("{v} ({n})")).collect();
+                        ui.label(RichText::new(format!("text, {} values", c.distinct)).size(12.0).weak());
+                        ui.label(RichText::new(top.join(", ")).size(12.0).weak());
+                        ui.label("");
                     }
-                });
+                }
+                ui.end_row();
+            }
         });
+    });
     for cmp in &s.comparisons {
-        let g: Vec<String> = cmp
-            .groups
-            .iter()
-            .map(|g| {
-                format!(
-                    "{}: {} ± {} (n={})",
-                    g.level,
-                    stats::fmt(g.mean),
-                    g.sd.map(stats::fmt).unwrap_or("–".into()),
-                    g.n
-                )
-            })
-            .collect();
-        ui.label(
-            RichText::new(format!("{} by {}: {}", cmp.value, cmp.by, g.join("; "))).size(12.0),
-        );
+        let g: Vec<String> = cmp.groups.iter().map(|g| format!("{}: {} ± {} (n={})", g.level, stats::fmt(g.mean), g.sd.map(stats::fmt).unwrap_or("–".into()), g.n)).collect();
+        ui.label(RichText::new(format!("{} by {}: {}", cmp.value, cmp.by, g.join("; "))).size(12.0));
     }
     for c in &s.correlations {
-        ui.label(
-            RichText::new(format!(
-                "{} vs {}: r = {} (n={})",
-                c.a,
-                c.b,
-                stats::fmt(c.r),
-                c.n
-            ))
-            .size(12.0),
-        );
+        ui.label(RichText::new(format!("{} vs {}: r = {} (n={})", c.a, c.b, stats::fmt(c.r), c.n)).size(12.0));
     }
 }
 
 /// Attach CSV…: the file's statistics, computed here.
 fn attach_file(chat: &mut super::Chat) {
-    let Some(path) = rfd::FileDialog::new()
-        .add_filter("CSV or TSV", &["csv", "tsv", "tab", "txt"])
-        .pick_file()
-    else {
+    let Some(path) = rfd::FileDialog::new().add_filter("CSV or TSV", &["csv", "tsv", "tab", "txt"]).pick_file() else {
         return;
     };
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().to_string())
-        .unwrap_or_default();
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let result = (|| {
         let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
         if size > MAX_FILE {
@@ -1076,10 +873,7 @@ fn attach_file(chat: &mut super::Chat) {
         }
         let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
         let text = String::from_utf8_lossy(&bytes);
-        let table = stats::Table::from_rows(stats::parse_delimited(
-            &text,
-            stats::guess_delimiter(&name, &text),
-        ));
+        let table = stats::Table::from_rows(stats::parse_delimited(&text, stats::guess_delimiter(&name, &text)));
         if table.headers.is_empty() {
             return Err(format!("{name} has no rows"));
         }
@@ -1090,16 +884,9 @@ fn attach_file(chat: &mut super::Chat) {
 
 /// Analyse sheet: the active sheet's statistics (its used range, the first row as headers).
 fn analyse_sheet(app: &mut SuiteApp, chat_id: u64, kind: Kind) {
-    let result = match app
-        .tabs
-        .iter_mut()
-        .find(|t| t.id == chat_id)
-        .map(|t| &mut t.content)
-    {
+    let result = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
         Some(Content::Doc(doc)) => match context::sheet_table(doc, None) {
-            Some((range, table)) if !table.headers.is_empty() => {
-                Ok((range, stats::summarize(&table)))
-            }
+            Some((range, table)) if !table.headers.is_empty() => Ok((range, stats::summarize(&table))),
             _ => Err("The sheet is empty.".to_string()),
         },
         _ => Err("No sheet here.".to_string()),
@@ -1118,10 +905,7 @@ fn analyse_sheet(app: &mut SuiteApp, chat_id: u64, kind: Kind) {
 fn add_data(chat: &mut super::Chat, name: String, result: Result<Summary, String>) {
     match result {
         Ok(s) => {
-            let mut m = Msg::new(
-                Role::Note,
-                "Computed here. Only these numbers are sent to the AI, never the rows.",
-            );
+            let mut m = Msg::new(Role::Note, "Computed here. Only these numbers are sent to the AI, never the rows.");
             m.stats = Some((name.clone(), s.clone()));
             chat.msgs.push(m);
             chat.data = Some((name, s));
@@ -1139,27 +923,14 @@ fn apply_steps(app: &mut SuiteApp, chat_id: u64, i: usize) {
         Some(m) if m.applied.is_none() => m.steps.clone(),
         _ => return,
     };
-    let result = match app
-        .tabs
-        .iter_mut()
-        .find(|t| t.id == chat_id)
-        .map(|t| &mut t.content)
-    {
+    let result = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
         Some(Content::Doc(doc)) => match context::apply(doc, &steps) {
-            Ok(n) => Ok(format!(
-                "Applied {n} change{} — undo with Ctrl+Z.",
-                if n == 1 { "" } else { "s" }
-            )),
+            Ok(n) => Ok(format!("Applied {n} change{} — undo with Ctrl+Z.", if n == 1 { "" } else { "s" })),
             Err((done, e)) => Err(format!("Applied {done} of {}; stopped: {e}", steps.len())),
         },
         _ => Err("This tab has no document to change.".into()),
     };
-    if let Some(m) = app
-        .ai
-        .chats
-        .get_mut(&chat_id)
-        .and_then(|c| c.msgs.get_mut(i))
-    {
+    if let Some(m) = app.ai.chats.get_mut(&chat_id).and_then(|c| c.msgs.get_mut(i)) {
         m.applied = Some(result);
     }
 }
@@ -1172,59 +943,26 @@ fn ask(app: &mut SuiteApp, ctx: &egui::Context, chat_id: u64, kind: Kind, questi
     }
     let private = app.ai.chat(chat_id, kind).private;
     let title = app.tab(chat_id).map(|t| t.title()).unwrap_or_default();
-    let gathered = match app
-        .tabs
-        .iter_mut()
-        .find(|t| t.id == chat_id)
-        .map(|t| &mut t.content)
-    {
+    let gathered = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
         Some(Content::Doc(doc)) => context::gather(doc, &title, private),
-        _ => Gathered {
-            prompt: String::new(),
-            shared: String::new(),
-        },
+        _ => Gathered { prompt: String::new(), shared: String::new() },
     };
     let channels = app.ai.usable();
     let rests = app.ai.config.rests.clone();
     let chat = app.ai.chat(chat_id, kind);
-    let data = chat
-        .data
-        .as_ref()
-        .map(|(name, s)| format!("{name}\n{}", s.to_prompt()))
-        .unwrap_or_default();
-    let mut messages = vec![super::client::Message {
-        role: "system",
-        content: context::system_prompt(kind, &gathered.prompt, &data),
-    }];
-    let history: Vec<&Msg> = chat
-        .msgs
-        .iter()
-        .filter(|m| matches!(m.role, Role::User | Role::Assistant))
-        .collect();
+    let data = chat.data.as_ref().map(|(name, s)| format!("{name}\n{}", s.to_prompt())).unwrap_or_default();
+    let mut messages = vec![super::client::Message { role: "system", content: context::system_prompt(kind, &gathered.prompt, &data) }];
+    let history: Vec<&Msg> = chat.msgs.iter().filter(|m| matches!(m.role, Role::User | Role::Assistant)).collect();
     for m in history.iter().skip(history.len().saturating_sub(HISTORY)) {
         let content: String = m.text.chars().take(4000).collect();
-        messages.push(super::client::Message {
-            role: if m.role == Role::User {
-                "user"
-            } else {
-                "assistant"
-            },
-            content,
-        });
+        messages.push(super::client::Message { role: if m.role == Role::User { "user" } else { "assistant" }, content });
     }
-    messages.push(super::client::Message {
-        role: "user",
-        content: question.clone(),
-    });
+    messages.push(super::client::Message { role: "user", content: question.clone() });
     let mut m = Msg::new(Role::User, question);
     if !gathered.shared.is_empty() || chat.data.is_some() {
         let mut shared = gathered.shared.clone();
         if chat.data.is_some() {
-            shared = if shared.is_empty() {
-                "statistics of the attached data".into()
-            } else {
-                format!("{shared}, statistics of the attached data")
-            };
+            shared = if shared.is_empty() { "statistics of the attached data".into() } else { format!("{shared}, statistics of the attached data") };
         }
         m.notes = vec![format!("Shared with the AI: {shared}")];
     }
@@ -1232,13 +970,7 @@ fn ask(app: &mut SuiteApp, ctx: &egui::Context, chat_id: u64, kind: Kind, questi
     chat.scroll = true;
     let cancel = Arc::new(AtomicBool::new(false));
     chat.pending = Some(cancel.clone());
-    let job = router::Job {
-        chat: chat_id,
-        channels,
-        rests,
-        messages,
-        cancel,
-    };
+    let job = router::Job { chat: chat_id, channels, rests, messages, cancel };
     let (tx, ctx) = (app.ai.tx.clone(), ctx.clone());
     std::thread::spawn(move || router::ask(job, tx, move || ctx.request_repaint()));
 }

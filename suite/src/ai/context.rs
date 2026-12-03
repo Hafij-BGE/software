@@ -23,26 +23,14 @@ pub struct Gathered {
 }
 
 fn cut(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        s.to_string()
-    } else {
-        format!(
-            "{}\n…(cut: {} more characters not sent)",
-            s.chars().take(max).collect::<String>(),
-            s.chars().count() - max
-        )
-    }
+    if s.chars().count() <= max { s.to_string() } else { format!("{}\n…(cut: {} more characters not sent)", s.chars().take(max).collect::<String>(), s.chars().count() - max) }
 }
 
 fn as_text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
-        other => other
-            .get("text")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-            .unwrap_or_default(),
+        other => other.get("text").and_then(Value::as_str).map(str::to_string).unwrap_or_default(),
     }
 }
 
@@ -52,19 +40,9 @@ fn cell_text(v: &Value) -> String {
         Value::String(s) => s.clone(),
         Value::Number(n) => {
             let f = n.as_f64().unwrap_or(0.0);
-            if f.fract() == 0.0 && f.abs() < 1e15 {
-                format!("{}", f as i64)
-            } else {
-                f.to_string()
-            }
+            if f.fract() == 0.0 && f.abs() < 1e15 { format!("{}", f as i64) } else { f.to_string() }
         }
-        Value::Bool(b) => {
-            if *b {
-                "TRUE".into()
-            } else {
-                "FALSE".into()
-            }
-        }
+        Value::Bool(b) => if *b { "TRUE".into() } else { "FALSE".into() },
         other => other.to_string(),
     }
 }
@@ -76,21 +54,8 @@ pub fn sheet_table(doc: &mut Doc, range: Option<&str>) -> Option<(String, Table)
         None => json!({}),
     };
     let read = doc.command("sheet.read", params).ok()?;
-    let rows: Vec<Vec<String>> = read
-        .get("values")?
-        .as_array()?
-        .iter()
-        .map(|r| {
-            r.as_array()
-                .map(|c| c.iter().map(cell_text).collect())
-                .unwrap_or_default()
-        })
-        .collect();
-    let name = format!(
-        "{}!{}",
-        read.get("sheet").and_then(Value::as_str).unwrap_or("Sheet"),
-        read.get("range").and_then(Value::as_str).unwrap_or("")
-    );
+    let rows: Vec<Vec<String>> = read.get("values")?.as_array()?.iter().map(|r| r.as_array().map(|c| c.iter().map(cell_text).collect()).unwrap_or_default()).collect();
+    let name = format!("{}!{}", read.get("sheet").and_then(Value::as_str).unwrap_or("Sheet"), read.get("range").and_then(Value::as_str).unwrap_or(""));
     Some((name, Table::from_rows(rows)))
 }
 
@@ -98,26 +63,11 @@ pub fn sheet_table(doc: &mut Doc, range: Option<&str>) -> Option<(String, Table)
 #[cfg_attr(not(feature = "markd"), allow(dead_code))]
 pub fn selected_text(doc: &mut Doc) -> String {
     match doc.kind() {
-        Kind::Word | Kind::Mark => doc
-            .command("document.selection", json!({}))
-            .ok()
-            .and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string))
-            .unwrap_or_default(),
-        Kind::Deck => doc
-            .command("document.inspect", json!({}))
-            .ok()
-            .and_then(|i| i.pointer("/selection/text").map(as_text))
-            .unwrap_or_default(),
+        Kind::Word | Kind::Mark => doc.command("document.selection", json!({})).ok().and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string)).unwrap_or_default(),
+        Kind::Deck => doc.command("document.inspect", json!({})).ok().and_then(|i| i.pointer("/selection/text").map(as_text)).unwrap_or_default(),
         Kind::Grid => {
-            let inspect = doc
-                .command("document.inspect", json!({}))
-                .unwrap_or(Value::Null);
-            let Some(range) = inspect
-                .get("selection")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-                .filter(|r| !r.is_empty())
-            else {
+            let inspect = doc.command("document.inspect", json!({})).unwrap_or(Value::Null);
+            let Some(range) = inspect.get("selection").and_then(Value::as_str).map(str::to_string).filter(|r| !r.is_empty()) else {
                 return String::new();
             };
             let Ok(read) = doc.command("sheet.read", json!({"range": range})) else {
@@ -125,16 +75,7 @@ pub fn selected_text(doc: &mut Doc) -> String {
             };
             read.get("values")
                 .and_then(Value::as_array)
-                .map(|rows| {
-                    rows.iter()
-                        .map(|r| {
-                            r.as_array()
-                                .map(|c| c.iter().map(cell_text).collect::<Vec<_>>().join("\t"))
-                                .unwrap_or_default()
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                })
+                .map(|rows| rows.iter().map(|r| r.as_array().map(|c| c.iter().map(cell_text).collect::<Vec<_>>().join("\t")).unwrap_or_default()).collect::<Vec<_>>().join("\n"))
                 .unwrap_or_default()
         }
         _ => String::new(),
@@ -147,44 +88,24 @@ pub fn gather(doc: &mut Doc, title: &str, private: bool) -> Gathered {
         Kind::Deck => deck(doc, title, private),
         Kind::Grid => grid(doc, title, private),
         Kind::Mark => mark(doc, title, private),
-        _ => Gathered {
-            prompt: String::new(),
-            shared: String::new(),
-        },
+        _ => Gathered { prompt: String::new(), shared: String::new() },
     }
 }
 
 fn word(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     let mut p = format!("Document: {title} (Word)\n");
-    let inspect = doc
-        .command("document.inspect", json!({}))
-        .unwrap_or(Value::Null);
-    let text = as_text(
-        &doc.command("document.text", json!({}))
-            .unwrap_or(Value::Null),
-    );
+    let inspect = doc.command("document.inspect", json!({})).unwrap_or(Value::Null);
+    let text = as_text(&doc.command("document.text", json!({})).unwrap_or(Value::Null));
     let words = text.split_whitespace().count();
     let pages = inspect.get("pages").and_then(Value::as_u64).unwrap_or(0);
-    let blocks = inspect
-        .get("blocks")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    p.push_str(&format!(
-        "Pages: {pages}; paragraphs: {}; words: {words}\n",
-        blocks.len()
-    ));
+    let blocks = inspect.get("blocks").and_then(Value::as_array).cloned().unwrap_or_default();
+    p.push_str(&format!("Pages: {pages}; paragraphs: {}; words: {words}\n", blocks.len()));
     let headings: Vec<String> = blocks
         .iter()
         .filter_map(|b| {
             let style = b.get("style").and_then(Value::as_str).unwrap_or("");
             let lower = style.to_ascii_lowercase();
-            (lower.starts_with("heading") || lower == "title" || lower == "subtitle").then(|| {
-                format!(
-                    "- [{style}] {}",
-                    b.get("text").and_then(Value::as_str).unwrap_or("").trim()
-                )
-            })
+            (lower.starts_with("heading") || lower == "title" || lower == "subtitle").then(|| format!("- [{style}] {}", b.get("text").and_then(Value::as_str).unwrap_or("").trim()))
         })
         .take(80)
         .collect();
@@ -193,17 +114,10 @@ fn word(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     } else {
         p.push_str(&format!("Headings:\n{}\n", headings.join("\n")));
     }
-    let selection = doc
-        .command("document.selection", json!({}))
-        .ok()
-        .and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string))
-        .unwrap_or_default();
+    let selection = doc.command("document.selection", json!({})).ok().and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
     let mut shared = vec!["headings", "word count"];
     if !selection.trim().is_empty() {
-        p.push_str(&format!(
-            "Selected text:\n\"\"\"\n{}\n\"\"\"\n",
-            cut(&selection, MAX_SELECTION)
-        ));
+        p.push_str(&format!("Selected text:\n\"\"\"\n{}\n\"\"\"\n", cut(&selection, MAX_SELECTION)));
         shared.push("the selected text");
     } else {
         p.push_str("Selected text: none\n");
@@ -211,25 +125,16 @@ fn word(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     if private {
         p.push_str("Full text: not shared (Private is on).\n");
     } else {
-        p.push_str(&format!(
-            "Full text:\n\"\"\"\n{}\n\"\"\"\n",
-            cut(&text, MAX_TEXT)
-        ));
+        p.push_str(&format!("Full text:\n\"\"\"\n{}\n\"\"\"\n", cut(&text, MAX_TEXT)));
         shared.push("the full text");
     }
-    Gathered {
-        prompt: p,
-        shared: shared.join(", "),
-    }
+    Gathered { prompt: p, shared: shared.join(", ") }
 }
 
 /// A Markd tab: its Markdown and selection as the page last reported them.
 fn mark(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     let mut p = format!("Document: {title} (Markdown, in Markd)\n");
-    let text = as_text(
-        &doc.command("document.text", json!({}))
-            .unwrap_or(Value::Null),
-    );
+    let text = as_text(&doc.command("document.text", json!({})).unwrap_or(Value::Null));
     let words = text.split_whitespace().count();
     // Headings: ATX lines (`# …`) outside fenced code.
     let mut fenced = false;
@@ -242,8 +147,7 @@ fn mark(doc: &mut Doc, title: &str, private: bool) -> Gathered {
                 return None;
             }
             let level = t.chars().take_while(|c| *c == '#').count();
-            (!fenced && (1..=6).contains(&level) && t[level..].starts_with(' '))
-                .then(|| format!("- [H{level}] {}", t[level..].trim()))
+            (!fenced && (1..=6).contains(&level) && t[level..].starts_with(' ')).then(|| format!("- [H{level}] {}", t[level..].trim()))
         })
         .take(80)
         .collect();
@@ -253,17 +157,10 @@ fn mark(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     } else {
         p.push_str(&format!("Headings:\n{}\n", headings.join("\n")));
     }
-    let selection = doc
-        .command("document.selection", json!({}))
-        .ok()
-        .and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string))
-        .unwrap_or_default();
+    let selection = doc.command("document.selection", json!({})).ok().and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
     let mut shared = vec!["headings", "word count"];
     if !selection.trim().is_empty() {
-        p.push_str(&format!(
-            "Selected text:\n\"\"\"\n{}\n\"\"\"\n",
-            cut(&selection, MAX_SELECTION)
-        ));
+        p.push_str(&format!("Selected text:\n\"\"\"\n{}\n\"\"\"\n", cut(&selection, MAX_SELECTION)));
         shared.push("the selected text");
     } else {
         p.push_str("Selected text: none\n");
@@ -271,100 +168,48 @@ fn mark(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     if private {
         p.push_str("Full text: not shared (Private is on).\n");
     } else {
-        p.push_str(&format!(
-            "Full text (Markdown):\n\"\"\"\n{}\n\"\"\"\n",
-            cut(&text, MAX_TEXT)
-        ));
+        p.push_str(&format!("Full text (Markdown):\n\"\"\"\n{}\n\"\"\"\n", cut(&text, MAX_TEXT)));
         shared.push("the full text");
     }
-    Gathered {
-        prompt: p,
-        shared: shared.join(", "),
-    }
+    Gathered { prompt: p, shared: shared.join(", ") }
 }
 
 fn deck(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     let mut p = format!("Presentation: {title} (Slide)\n");
-    let inspect = doc
-        .command("document.inspect", json!({}))
-        .unwrap_or(Value::Null);
-    let slides = inspect
-        .get("slides")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
+    let inspect = doc.command("document.inspect", json!({})).unwrap_or(Value::Null);
+    let slides = inspect.get("slides").and_then(Value::as_array).cloned().unwrap_or_default();
     let current = inspect.pointer("/selection/slide").and_then(Value::as_u64);
-    p.push_str(&format!(
-        "Slides: {} (current: {})\n",
-        slides.len(),
-        current.map(|c| (c + 1).to_string()).unwrap_or("–".into())
-    ));
+    p.push_str(&format!("Slides: {} (current: {})\n", slides.len(), current.map(|c| (c + 1).to_string()).unwrap_or("–".into())));
     let mut total = 0;
     for s in &slides {
         let i = s.get("index").and_then(Value::as_u64).unwrap_or(0);
         let t = s.get("title").and_then(Value::as_str).unwrap_or("").trim();
         let layout = s.get("layout").and_then(Value::as_str).unwrap_or("");
-        let hidden = if s.get("hidden") == Some(&Value::Bool(true)) {
-            ", hidden"
-        } else {
-            ""
-        };
-        p.push_str(&format!(
-            "- Slide {} (index {i}): {} [{layout}{hidden}]\n",
-            i + 1,
-            if t.is_empty() { "(no title)" } else { t }
-        ));
+        let hidden = if s.get("hidden") == Some(&Value::Bool(true)) { ", hidden" } else { "" };
+        p.push_str(&format!("- Slide {} (index {i}): {} [{layout}{hidden}]\n", i + 1, if t.is_empty() { "(no title)" } else { t }));
         if !private && total < MAX_TEXT {
-            let detail = doc
-                .command("slide.inspect", json!({"index": i}))
-                .unwrap_or(Value::Null);
-            for sh in detail
-                .get("shapes")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default()
-            {
-                let text = sh
-                    .get("text")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .trim()
-                    .to_string();
+            let detail = doc.command("slide.inspect", json!({"index": i})).unwrap_or(Value::Null);
+            for sh in detail.get("shapes").and_then(Value::as_array).cloned().unwrap_or_default() {
+                let text = sh.get("text").and_then(Value::as_str).unwrap_or("").trim().to_string();
                 if !text.is_empty() && text != t {
                     let id = sh.get("id").and_then(Value::as_u64).unwrap_or(0);
-                    let line = format!(
-                        "    shape {id}: {}\n",
-                        cut(&text.replace('\n', " / "), 1500)
-                    );
+                    let line = format!("    shape {id}: {}\n", cut(&text.replace('\n', " / "), 1500));
                     total += line.len();
                     p.push_str(&line);
                 }
             }
-            let notes = detail
-                .get("notes")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .trim();
+            let notes = detail.get("notes").and_then(Value::as_str).unwrap_or("").trim();
             if !notes.is_empty() {
-                let line = format!(
-                    "    speaker notes: {}\n",
-                    cut(&notes.replace('\n', " / "), 1500)
-                );
+                let line = format!("    speaker notes: {}\n", cut(&notes.replace('\n', " / "), 1500));
                 total += line.len();
                 p.push_str(&line);
             }
         }
     }
-    let sel = inspect
-        .pointer("/selection/text")
-        .map(as_text)
-        .unwrap_or_default();
+    let sel = inspect.pointer("/selection/text").map(as_text).unwrap_or_default();
     let mut shared = vec!["slide titles"];
     if !sel.trim().is_empty() {
-        p.push_str(&format!(
-            "Selected text:\n\"\"\"\n{}\n\"\"\"\n",
-            cut(&sel, MAX_SELECTION)
-        ));
+        p.push_str(&format!("Selected text:\n\"\"\"\n{}\n\"\"\"\n", cut(&sel, MAX_SELECTION)));
         shared.push("the selected text");
     }
     if private {
@@ -372,58 +217,24 @@ fn deck(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     } else {
         shared.push("slide text and speaker notes");
     }
-    Gathered {
-        prompt: p,
-        shared: shared.join(", "),
-    }
+    Gathered { prompt: p, shared: shared.join(", ") }
 }
 
 fn grid(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     let mut p = format!("Workbook: {title} (Spreadsheet)\n");
-    let inspect = doc
-        .command("document.inspect", json!({}))
-        .unwrap_or(Value::Null);
-    for s in inspect
-        .get("sheets")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default()
-    {
-        let tables: Vec<String> = s
-            .get("tables")
-            .and_then(Value::as_array)
-            .map(|t| {
-                t.iter()
-                    .filter_map(|x| x.get("name").and_then(Value::as_str).map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
+    let inspect = doc.command("document.inspect", json!({})).unwrap_or(Value::Null);
+    for s in inspect.get("sheets").and_then(Value::as_array).cloned().unwrap_or_default() {
+        let tables: Vec<String> = s.get("tables").and_then(Value::as_array).map(|t| t.iter().filter_map(|x| x.get("name").and_then(Value::as_str).map(str::to_string)).collect()).unwrap_or_default();
         p.push_str(&format!(
             "- Sheet \"{}\": used range {}, {} charts{}\n",
             s.get("name").and_then(Value::as_str).unwrap_or(""),
             s.get("usedRange").and_then(Value::as_str).unwrap_or("none"),
-            s.get("charts")
-                .and_then(Value::as_array)
-                .map(|c| c.len())
-                .unwrap_or(0),
-            if tables.is_empty() {
-                String::new()
-            } else {
-                format!(", tables: {}", tables.join(", "))
-            }
+            s.get("charts").and_then(Value::as_array).map(|c| c.len()).unwrap_or(0),
+            if tables.is_empty() { String::new() } else { format!(", tables: {}", tables.join(", ")) }
         ));
     }
-    let selection = inspect
-        .get("selection")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    p.push_str(&format!(
-        "Active sheet index: {}; selection: {selection}\n",
-        inspect
-            .get("activeSheet")
-            .and_then(Value::as_u64)
-            .unwrap_or(0)
-    ));
+    let selection = inspect.get("selection").and_then(Value::as_str).unwrap_or("");
+    p.push_str(&format!("Active sheet index: {}; selection: {selection}\n", inspect.get("activeSheet").and_then(Value::as_u64).unwrap_or(0)));
     let mut shared = vec!["sheet names", "column names", "computed statistics"];
     if let Some((range, table)) = sheet_table(doc, None)
         && !table.headers.is_empty()
@@ -432,20 +243,13 @@ fn grid(doc: &mut Doc, title: &str, private: bool) -> Gathered {
         if !private {
             let mut rows = vec![table.headers.join("\t")];
             rows.extend(table.rows.iter().take(MAX_ROWS).map(|r| r.join("\t")));
-            p.push_str(&format!(
-                "First {} data rows (tab-separated):\n{}\n",
-                table.rows.len().min(MAX_ROWS),
-                cut(&rows.join("\n"), 20_000)
-            ));
+            p.push_str(&format!("First {} data rows (tab-separated):\n{}\n", table.rows.len().min(MAX_ROWS), cut(&rows.join("\n"), 20_000)));
             shared.push("the first rows");
         } else {
             p.push_str("Data rows: not shared (Private is on).\n");
         }
     }
-    Gathered {
-        prompt: p,
-        shared: shared.join(", "),
-    }
+    Gathered { prompt: p, shared: shared.join(", ") }
 }
 
 pub fn summarize_for_prompt(s: &Summary) -> String {
@@ -459,206 +263,54 @@ pub fn summarize_for_prompt(s: &Summary) -> String {
 pub fn allowed(kind: Kind) -> &'static [(&'static str, &'static str, &'static str)] {
     match kind {
         Kind::Word => &[
-            (
-                "text.insert",
-                r#"{"text": string}"#,
-                "types text at the cursor, replacing the selection; \\n starts a new paragraph",
-            ),
+            ("text.insert", r#"{"text": string}"#, "types text at the cursor, replacing the selection; \\n starts a new paragraph"),
             ("text.newParagraph", "{}", "starts a new paragraph"),
-            (
-                "select.text",
-                r#"{"text": string, "occurrence"?: n}"#,
-                "selects text found in the document (first occurrence by default)",
-            ),
+            ("select.text", r#"{"text": string, "occurrence"?: n}"#, "selects text found in the document (first occurrence by default)"),
             ("select.all", "{}", "selects the whole document"),
-            (
-                "select.paragraph",
-                "{}",
-                "selects the paragraph at the cursor",
-            ),
-            (
-                "caret.docEnd",
-                "{}",
-                "moves the cursor to the end of the document",
-            ),
-            (
-                "caret.docStart",
-                "{}",
-                "moves the cursor to the start of the document",
-            ),
+            ("select.paragraph", "{}", "selects the paragraph at the cursor"),
+            ("caret.docEnd", "{}", "moves the cursor to the end of the document"),
+            ("caret.docStart", "{}", "moves the cursor to the start of the document"),
             ("caret.end", "{}", "moves the cursor to the end of its line"),
-            (
-                "edit.replaceAll",
-                r#"{"text": string, "with": string}"#,
-                "replaces every occurrence",
-            ),
-            (
-                "styles.apply",
-                r#"{"style": "Title"|"Heading 1"|"Heading 2"|"Heading 3"|"Normal"|"List Bullet"|"List Number"|"Quote"}"#,
-                "applies a paragraph style to the selected paragraphs",
-            ),
-            (
-                "format.bold",
-                r#"{"value"?: bool}"#,
-                "bold for the selection",
-            ),
-            (
-                "format.italic",
-                r#"{"value"?: bool}"#,
-                "italic for the selection",
-            ),
-            (
-                "format.underline",
-                r#"{"value"?: bool}"#,
-                "underline for the selection",
-            ),
-            (
-                "format.highlight",
-                r#"{"color": "yellow"|"brightGreen"|"turquoise"|"pink"|null}"#,
-                "highlights the selection",
-            ),
-            (
-                "format.changeCase",
-                r#"{"mode": "sentence"|"lower"|"upper"|"title"}"#,
-                "changes the case of the selection",
-            ),
-            (
-                "insert.table",
-                r#"{"rows": n, "cols": n}"#,
-                "inserts an empty table at the cursor",
-            ),
+            ("edit.replaceAll", r#"{"text": string, "with": string}"#, "replaces every occurrence"),
+            ("styles.apply", r#"{"style": "Title"|"Heading 1"|"Heading 2"|"Heading 3"|"Normal"|"List Bullet"|"List Number"|"Quote"}"#, "applies a paragraph style to the selected paragraphs"),
+            ("format.bold", r#"{"value"?: bool}"#, "bold for the selection"),
+            ("format.italic", r#"{"value"?: bool}"#, "italic for the selection"),
+            ("format.underline", r#"{"value"?: bool}"#, "underline for the selection"),
+            ("format.highlight", r#"{"color": "yellow"|"brightGreen"|"turquoise"|"pink"|null}"#, "highlights the selection"),
+            ("format.changeCase", r#"{"mode": "sentence"|"lower"|"upper"|"title"}"#, "changes the case of the selection"),
+            ("insert.table", r#"{"rows": n, "cols": n}"#, "inserts an empty table at the cursor"),
         ],
         Kind::Deck => &[
-            (
-                "slide.fromOutline",
-                r#"{"text": string}"#,
-                "adds slides from an outline: each unindented line is a slide title, tab-indented lines are its bullets",
-            ),
-            (
-                "slide.new",
-                r#"{"layout"?: "title"|"titleAndContent"|"sectionHeader"|"twoContent"|"titleOnly"|"blank", "title"?: string, "body"?: string, "at"?: index}"#,
-                "adds one slide",
-            ),
-            (
-                "slide.notes",
-                r#"{"text": string, "index"?: n}"#,
-                "sets a slide's speaker notes",
-            ),
-            (
-                "slide.layout",
-                r#"{"layout": string, "index"?: n}"#,
-                "changes a slide's layout",
-            ),
-            (
-                "slide.go",
-                r#"{"index": n}"#,
-                "shows a slide (0-based index)",
-            ),
-            (
-                "text.set",
-                r#"{"id": shape id, "text": string}"#,
-                "replaces a shape's text (shape ids are listed in the context when shared)",
-            ),
-            (
-                "insert.textBox",
-                r#"{"text": string, "rect"?: [x, y, w, h]}"#,
-                "adds a text box to the current slide (points; the slide is 960 × 540)",
-            ),
-            (
-                "insert.chart",
-                r#"{"type"?: "column"|"bar"|"line"|"pie", "categories": [..], "series": [{"name": string, "values": [numbers]}]}"#,
-                "adds a chart to the current slide",
-            ),
-            (
-                "insert.table",
-                r#"{"rows": n, "cols": n}"#,
-                "adds a table to the current slide",
-            ),
-            (
-                "insert.smartArt",
-                r#"{"kind": "list"|"process"|"cycle"|"hierarchy"|"pyramid"|"matrix", "items": [string]}"#,
-                "adds a SmartArt graphic",
-            ),
+            ("slide.fromOutline", r#"{"text": string}"#, "adds slides from an outline: each unindented line is a slide title, tab-indented lines are its bullets"),
+            ("slide.new", r#"{"layout"?: "title"|"titleAndContent"|"sectionHeader"|"twoContent"|"titleOnly"|"blank", "title"?: string, "body"?: string, "at"?: index}"#, "adds one slide"),
+            ("slide.notes", r#"{"text": string, "index"?: n}"#, "sets a slide's speaker notes"),
+            ("slide.layout", r#"{"layout": string, "index"?: n}"#, "changes a slide's layout"),
+            ("slide.go", r#"{"index": n}"#, "shows a slide (0-based index)"),
+            ("text.set", r#"{"id": shape id, "text": string}"#, "replaces a shape's text (shape ids are listed in the context when shared)"),
+            ("insert.textBox", r#"{"text": string, "rect"?: [x, y, w, h]}"#, "adds a text box to the current slide (points; the slide is 960 × 540)"),
+            ("insert.chart", r#"{"type"?: "column"|"bar"|"line"|"pie", "categories": [..], "series": [{"name": string, "values": [numbers]}]}"#, "adds a chart to the current slide"),
+            ("insert.table", r#"{"rows": n, "cols": n}"#, "adds a table to the current slide"),
+            ("insert.smartArt", r#"{"kind": "list"|"process"|"cycle"|"hierarchy"|"pyramid"|"matrix", "items": [string]}"#, "adds a SmartArt graphic"),
         ],
         Kind::Grid => &[
-            (
-                "cell.set",
-                r#"{"cell": "B2", "input": "text, number or =formula"}"#,
-                "enters one cell",
-            ),
-            (
-                "range.setValues",
-                r#"{"range": "A1", "values": [[...], ...]}"#,
-                "enters rows of values from the top-left cell; strings starting with = are formulas",
-            ),
+            ("cell.set", r#"{"cell": "B2", "input": "text, number or =formula"}"#, "enters one cell"),
+            ("range.setValues", r#"{"range": "A1", "values": [[...], ...]}"#, "enters rows of values from the top-left cell; strings starting with = are formulas"),
             ("selection.set", r#"{"range": "A1:B2"}"#, "selects cells"),
-            (
-                "insert.table",
-                r#"{"range": "A1:D10", "header"?: true}"#,
-                "formats a range as a table",
-            ),
-            (
-                "insert.chart",
-                r#"{"range": "A1:B10", "type"?: "column"|"bar"|"line"|"pie"|"scatter"}"#,
-                "adds a chart of a range",
-            ),
-            (
-                "home.bold",
-                r#"{"range": "A1:D1", "on"?: bool}"#,
-                "bold cells",
-            ),
-            (
-                "home.fillColor",
-                r##"{"range": "A1:D1", "color": "#FFFF00"|"none"}"##,
-                "fills cells with a colour",
-            ),
-            (
-                "home.cellStyle",
-                r#"{"range": "A1", "name": "Good"|"Bad"|"Neutral"|"Heading 1"|"Title"|"Total"|"Normal"}"#,
-                "applies a cell style",
-            ),
-            (
-                "home.numberFormat",
-                r#"{"range": "B2:B10", "format": "General"|"Number"|"Currency"|"Percent"|"Short Date"}"#,
-                "sets a number format",
-            ),
-            (
-                "data.sort",
-                r#"{"range"?: "A1:D20", "header"?: true, "keys": [{"column": "B", "order": "asc"|"desc"}]}"#,
-                "sorts a range",
-            ),
-            (
-                "data.removeDuplicates",
-                r#"{"range"?: "A1:D20", "header"?: true}"#,
-                "removes duplicate rows",
-            ),
-            (
-                "sheet.rename",
-                r#"{"name": string}"#,
-                "renames the active sheet",
-            ),
+            ("insert.table", r#"{"range": "A1:D10", "header"?: true}"#, "formats a range as a table"),
+            ("insert.chart", r#"{"range": "A1:B10", "type"?: "column"|"bar"|"line"|"pie"|"scatter"}"#, "adds a chart of a range"),
+            ("home.bold", r#"{"range": "A1:D1", "on"?: bool}"#, "bold cells"),
+            ("home.fillColor", r##"{"range": "A1:D1", "color": "#FFFF00"|"none"}"##, "fills cells with a colour"),
+            ("home.cellStyle", r#"{"range": "A1", "name": "Good"|"Bad"|"Neutral"|"Heading 1"|"Title"|"Total"|"Normal"}"#, "applies a cell style"),
+            ("home.numberFormat", r#"{"range": "B2:B10", "format": "General"|"Number"|"Currency"|"Percent"|"Short Date"}"#, "sets a number format"),
+            ("data.sort", r#"{"range"?: "A1:D20", "header"?: true, "keys": [{"column": "B", "order": "asc"|"desc"}]}"#, "sorts a range"),
+            ("data.removeDuplicates", r#"{"range"?: "A1:D20", "header"?: true}"#, "removes duplicate rows"),
+            ("sheet.rename", r#"{"name": string}"#, "renames the active sheet"),
         ],
         Kind::Mark => &[
-            (
-                "text.insert",
-                r#"{"text": markdown}"#,
-                "inserts Markdown as new paragraphs after the paragraph with the cursor",
-            ),
-            (
-                "text.append",
-                r#"{"text": markdown}"#,
-                "adds Markdown at the end of the document",
-            ),
-            (
-                "edit.replaceAll",
-                r#"{"text": string, "with": string}"#,
-                "replaces every occurrence of exact text in the Markdown source",
-            ),
-            (
-                "document.replace",
-                r#"{"markdown": string}"#,
-                "replaces the whole document with this Markdown (for rewrites of the whole text; only when asked)",
-            ),
+            ("text.insert", r#"{"text": markdown}"#, "inserts Markdown as new paragraphs after the paragraph with the cursor"),
+            ("text.append", r#"{"text": markdown}"#, "adds Markdown at the end of the document"),
+            ("edit.replaceAll", r#"{"text": string, "with": string}"#, "replaces every occurrence of exact text in the Markdown source"),
+            ("document.replace", r#"{"markdown": string}"#, "replaces the whole document with this Markdown (for rewrites of the whole text; only when asked)"),
         ],
         _ => &[],
     }
@@ -692,11 +344,7 @@ Rules:\n\
         }
     }
     s.push_str("\nContext (the current state, gathered just now):\n");
-    s.push_str(if context.trim().is_empty() {
-        "(no document)\n"
-    } else {
-        context
-    });
+    s.push_str(if context.trim().is_empty() { "(no document)\n" } else { context });
     if !data.trim().is_empty() {
         s.push_str("\nAttached data — computed statistics only (no data rows were sent):\n");
         s.push_str(data);
@@ -713,40 +361,18 @@ pub struct Step {
 impl Step {
     /// For the list the user reviews.
     pub fn describe(&self) -> String {
-        let p = |k: &str| {
-            self.params.get(k).map(|v| match v {
-                Value::String(s) => {
-                    let s = s.replace('\n', " ⏎ ");
-                    if s.chars().count() > 60 {
-                        format!("\"{}…\"", s.chars().take(60).collect::<String>())
-                    } else {
-                        format!("\"{s}\"")
-                    }
-                }
-                other => {
-                    let s = other.to_string();
-                    if s.chars().count() > 60 {
-                        format!("{}…", s.chars().take(60).collect::<String>())
-                    } else {
-                        s
-                    }
-                }
-            })
-        };
-        let args: Vec<String> = self
-            .params
-            .as_object()
-            .map(|o| {
-                o.keys()
-                    .filter_map(|k| p(k).map(|v| format!("{k}: {v}")))
-                    .collect()
-            })
-            .unwrap_or_default();
-        if args.is_empty() {
-            self.command.clone()
-        } else {
-            format!("{}  ({})", self.command, args.join(", "))
-        }
+        let p = |k: &str| self.params.get(k).map(|v| match v {
+            Value::String(s) => {
+                let s = s.replace('\n', " ⏎ ");
+                if s.chars().count() > 60 { format!("\"{}…\"", s.chars().take(60).collect::<String>()) } else { format!("\"{s}\"") }
+            }
+            other => {
+                let s = other.to_string();
+                if s.chars().count() > 60 { format!("{}…", s.chars().take(60).collect::<String>()) } else { s }
+            }
+        });
+        let args: Vec<String> = self.params.as_object().map(|o| o.keys().filter_map(|k| p(k).map(|v| format!("{k}: {v}"))).collect()).unwrap_or_default();
+        if args.is_empty() { self.command.clone() } else { format!("{}  ({})", self.command, args.join(", ")) }
     }
 }
 
@@ -783,21 +409,9 @@ pub fn split_steps(kind: Kind, reply: &str) -> (String, Vec<Step>, Vec<String>) 
             Ok(Value::Array(items)) => {
                 let ok = allowed(kind);
                 for item in items {
-                    let command = item
-                        .get("command")
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_string();
-                    let params = item
-                        .get("params")
-                        .cloned()
-                        .filter(|v| v.is_object())
-                        .unwrap_or(json!({}));
-                    let has_path = params.as_object().is_some_and(|o| {
-                        o.keys().any(|k| {
-                            matches!(k.as_str(), "path" | "data" | "base64" | "url" | "file")
-                        })
-                    });
+                    let command = item.get("command").and_then(Value::as_str).unwrap_or("").to_string();
+                    let params = item.get("params").cloned().filter(|v| v.is_object()).unwrap_or(json!({}));
+                    let has_path = params.as_object().is_some_and(|o| o.keys().any(|k| matches!(k.as_str(), "path" | "data" | "base64" | "url" | "file")));
                     if command.is_empty() {
                         continue;
                     }
@@ -820,12 +434,7 @@ pub fn apply(doc: &mut Doc, steps: &[Step]) -> Result<usize, (usize, String)> {
     for (i, step) in steps.iter().enumerate() {
         let r = if kind == Kind::Word && step.command == "text.insert" {
             // A line break in the text: a new paragraph, as typing Enter.
-            let text = step
-                .params
-                .get("text")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
+            let text = step.params.get("text").and_then(Value::as_str).unwrap_or("").to_string();
             let mut r = Ok(Value::Null);
             for (n, line) in text.split('\n').enumerate() {
                 if n > 0 {
@@ -858,13 +467,7 @@ mod tests {
         let reply = "Here you go.\n```craft\n[{\"command\":\"text.insert\",\"params\":{\"text\":\"Hi\"}},{\"command\":\"file.save\",\"params\":{}},{\"command\":\"select.text\",\"params\":{\"text\":\"x\",\"path\":\"/etc/passwd\"}}]\n```\nDone.";
         let (text, steps, refused) = split_steps(Kind::Word, reply);
         assert_eq!(text, "Here you go.\nDone.");
-        assert_eq!(
-            steps,
-            vec![Step {
-                command: "text.insert".into(),
-                params: json!({"text": "Hi"})
-            }]
-        );
+        assert_eq!(steps, vec![Step { command: "text.insert".into(), params: json!({"text": "Hi"}) }]);
         assert_eq!(refused, vec!["file.save", "select.text"]);
         let (_, none, _) = split_steps(Kind::Grid, "no block here");
         assert!(none.is_empty());

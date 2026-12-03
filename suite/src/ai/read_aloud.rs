@@ -11,9 +11,7 @@ use std::sync::{Arc, Mutex};
 /// Inkwell PDF's Piper folder.
 pub fn piper_dir() -> Option<PathBuf> {
     let home = std::env::var_os("HOME")?;
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(home).join(".local/share"));
+    let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(home).join(".local/share"));
     let dir = data.join("inkwell-pdf/piper");
     dir.join("piper/piper").is_file().then_some(dir)
 }
@@ -27,12 +25,7 @@ pub fn voices() -> Vec<String> {
         .into_iter()
         .flatten()
         .flatten()
-        .filter_map(|e| {
-            e.file_name()
-                .to_str()
-                .and_then(|n| n.strip_suffix(".onnx"))
-                .map(str::to_string)
-        })
+        .filter_map(|e| e.file_name().to_str().and_then(|n| n.strip_suffix(".onnx")).map(str::to_string))
         .filter(|n| dir.join("voices").join(format!("{n}.onnx.json")).is_file())
         .collect();
     v.sort();
@@ -42,11 +35,7 @@ pub fn voices() -> Vec<String> {
 /// The voice to use: `wanted` when installed, else Amy (quick and clear), else the first.
 fn pick_voice(wanted: &str) -> Option<String> {
     let all = voices();
-    all.iter()
-        .find(|v| *v == wanted)
-        .or_else(|| all.iter().find(|v| v.contains("amy")))
-        .or_else(|| all.first())
-        .cloned()
+    all.iter().find(|v| *v == wanted).or_else(|| all.iter().find(|v| v.contains("amy"))).or_else(|| all.first()).cloned()
 }
 
 #[derive(Default)]
@@ -73,17 +62,10 @@ impl Reader {
     }
 
     /// Starts reading `text` aloud (stopping what was being read). Err: why it can't.
-    pub fn speak(
-        &mut self,
-        text: &str,
-        voice: &str,
-        repaint: impl Fn() + Send + 'static,
-    ) -> Result<(), String> {
+    pub fn speak(&mut self, text: &str, voice: &str, repaint: impl Fn() + Send + 'static) -> Result<(), String> {
         self.stop();
         let dir = piper_dir().ok_or("Read aloud uses the Piper voices of Inkwell PDF: install one there (Settings › Read aloud).")?;
-        let voice = pick_voice(voice).ok_or(
-            "No Piper voice is installed. Add one in Inkwell PDF (Settings › Read aloud).",
-        )?;
+        let voice = pick_voice(voice).ok_or("No Piper voice is installed. Add one in Inkwell PDF (Settings › Read aloud).")?;
         let parts = sentences(text);
         if parts.is_empty() {
             return Err("There is no text to read.".into());
@@ -94,16 +76,8 @@ impl Reader {
         running.store(true, Ordering::Relaxed);
         let child = Arc::clone(&self.child);
         std::thread::spawn(move || {
-            let tmp = std::env::var_os("XDG_RUNTIME_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(std::env::temp_dir);
-            let wav = |i: usize| {
-                tmp.join(format!(
-                    "craft-suite-read-{}-{}.wav",
-                    std::process::id(),
-                    i % 2
-                ))
-            };
+            let tmp = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+            let wav = |i: usize| tmp.join(format!("craft-suite-read-{}-{}.wav", std::process::id(), i % 2));
             let mut ready = synth(&dir, &voice, &parts[0], &wav(0), &child);
             for i in 0..parts.len() {
                 if stop.load(Ordering::Relaxed) || !ready {
@@ -111,8 +85,7 @@ impl Reader {
                 }
                 let player = play(&wav(i));
                 // Make the next sentence while this one plays.
-                let next = (i + 1 < parts.len())
-                    .then(|| synth(&dir, &voice, &parts[i + 1], &wav(i + 1), &child));
+                let next = (i + 1 < parts.len()).then(|| synth(&dir, &voice, &parts[i + 1], &wav(i + 1), &child));
                 if let Some(p) = player {
                     if let Ok(mut c) = child.lock() {
                         *c = Some(p);
@@ -132,13 +105,7 @@ impl Reader {
 }
 
 /// Makes `out` from `text` with Piper. The text goes in on stdin, never on a command line.
-fn synth(
-    dir: &std::path::Path,
-    voice: &str,
-    text: &str,
-    out: &std::path::Path,
-    child: &Arc<Mutex<Option<Child>>>,
-) -> bool {
+fn synth(dir: &std::path::Path, voice: &str, text: &str, out: &std::path::Path, child: &Arc<Mutex<Option<Child>>>) -> bool {
     use std::io::Write;
     let bin = dir.join("piper");
     let Ok(mut p) = Command::new(bin.join("piper"))
@@ -163,14 +130,7 @@ fn synth(
 }
 
 fn play(wav: &std::path::Path) -> Option<Child> {
-    ["pw-play", "aplay"].iter().find_map(|p| {
-        Command::new(p)
-            .arg(wav)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()
-    })
+    ["pw-play", "aplay"].iter().find_map(|p| Command::new(p).arg(wav).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok())
 }
 
 /// Waits for the playing process, unless Stop took it.
@@ -199,8 +159,7 @@ fn sentences(text: &str) -> Vec<String> {
     let mut cur = String::new();
     for ch in text.chars() {
         cur.push(ch);
-        let end = matches!(ch, '.' | '!' | '?' | '\n' | '।')
-            || (cur.len() > 300 && matches!(ch, ',' | ';' | ' '));
+        let end = matches!(ch, '.' | '!' | '?' | '\n' | '।') || (cur.len() > 300 && matches!(ch, ',' | ';' | ' '));
         if end {
             let s = cur.trim().to_string();
             if s.chars().any(char::is_alphanumeric) {

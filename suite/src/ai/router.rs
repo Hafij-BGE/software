@@ -16,34 +16,13 @@ const AUTO_TRIES: usize = 4;
 const FREE_LIST_SECS: u64 = 3600;
 
 pub enum Event {
-    Answer {
-        chat: u64,
-        text: String,
-        provider: Provider,
-        model: String,
-        notes: Vec<String>,
-    },
-    Failed {
-        chat: u64,
-        message: String,
-        notes: Vec<String>,
-    },
-    Rest {
-        channel: String,
-        rest: Rest,
-    },
+    Answer { chat: u64, text: String, provider: Provider, model: String, notes: Vec<String> },
+    Failed { chat: u64, message: String, notes: Vec<String> },
+    Rest { channel: String, rest: Rest },
     /// A channel answered: any rest it had is over.
-    Ready {
-        channel: String,
-    },
-    Models {
-        channel: String,
-        result: Result<Vec<String>, String>,
-    },
-    Test {
-        channel: String,
-        result: Result<String, String>,
-    },
+    Ready { channel: String },
+    Models { channel: String, result: Result<Vec<String>, String> },
+    Test { channel: String, result: Result<String, String> },
 }
 
 /// What a question needs from the window: the channels in order with their keys and rests.
@@ -65,8 +44,7 @@ fn free_models(key: &str) -> Result<Vec<String>, String> {
     {
         return Ok(list.clone());
     }
-    let list =
-        client::rank_free(&client::list_models(Provider::OpenRouter, key).map_err(|e| e.message)?);
+    let list = client::rank_free(&client::list_models(Provider::OpenRouter, key).map_err(|e| e.message)?);
     if list.is_empty() {
         return Err("OpenRouter lists no free models right now".into());
     }
@@ -88,36 +66,26 @@ pub fn ask(job: Job, events: Sender<Event>, repaint: impl Fn()) {
         repaint();
     };
     if job.channels.is_empty() {
-        send(Event::Failed {
-            chat: job.chat,
-            message: "No AI channel is ready. Add one, with its key, in Settings › Ask AI.".into(),
-            notes,
-        });
+        send(Event::Failed { chat: job.chat, message: "No AI channel is ready. Add one, with its key, in Settings › Ask AI.".into(), notes });
         return;
     }
     for (ch, key) in &job.channels {
         let t = now();
         if let Some(rest) = job.rests.get(&ch.id).filter(|r| r.until > t) {
-            notes.push(format!(
-                "{} skipped: resting until {} ({})",
-                label(ch),
-                when(rest.until, t),
-                rest.reason
-            ));
+            notes.push(format!("{} skipped: resting until {} ({})", label(ch), when(rest.until, t), rest.reason));
             continue;
         }
-        let models: Vec<String> =
-            if ch.provider == Provider::OpenRouter && ch.model.trim() == "auto" {
-                match free_models(key) {
-                    Ok(list) => list.into_iter().take(AUTO_TRIES).collect(),
-                    Err(e) => {
-                        notes.push(format!("{}: {e}", label(ch)));
-                        continue;
-                    }
+        let models: Vec<String> = if ch.provider == Provider::OpenRouter && ch.model.trim() == "auto" {
+            match free_models(key) {
+                Ok(list) => list.into_iter().take(AUTO_TRIES).collect(),
+                Err(e) => {
+                    notes.push(format!("{}: {e}", label(ch)));
+                    continue;
                 }
-            } else {
-                vec![ch.model.trim().to_string()]
-            };
+            }
+        } else {
+            vec![ch.model.trim().to_string()]
+        };
         for model in models {
             if cancelled() {
                 return;
@@ -127,100 +95,59 @@ pub fn ask(job: Job, events: Sender<Event>, repaint: impl Fn()) {
                     if cancelled() {
                         return;
                     }
-                    send(Event::Ready {
-                        channel: ch.id.clone(),
-                    });
-                    send(Event::Answer {
-                        chat: job.chat,
-                        text: answer.text,
-                        provider: ch.provider,
-                        model: answer.model,
-                        notes,
-                    });
+                    send(Event::Ready { channel: ch.id.clone() });
+                    send(Event::Answer { chat: job.chat, text: answer.text, provider: ch.provider, model: answer.model, notes });
                     return;
                 }
                 Err(e) => {
                     let who = format!("{} ({model})", label(ch));
                     match e.failure {
                         Failure::Busy { until } | Failure::Daily { until } => {
-                            notes.push(format!(
-                                "{who}: {}; resting until {}",
-                                e.message,
-                                when(until, now())
-                            ));
-                            send(Event::Rest {
-                                channel: ch.id.clone(),
-                                rest: Rest {
-                                    until,
-                                    reason: e.message.clone(),
-                                },
-                            });
+                            notes.push(format!("{who}: {}; resting until {}", e.message, when(until, now())));
+                            send(Event::Rest { channel: ch.id.clone(), rest: Rest { until, reason: e.message.clone() } });
                             break;
                         }
                         Failure::BadKey => {
                             notes.push(format!("{who}: {}", e.message));
                             // Until the key is changed or tested again (a year: "until fixed").
-                            send(Event::Rest {
-                                channel: ch.id.clone(),
-                                rest: Rest {
-                                    until: now() + 365 * 86_400,
-                                    reason: e.message.clone(),
-                                },
-                            });
+                            send(Event::Rest { channel: ch.id.clone(), rest: Rest { until: now() + 365 * 86_400, reason: e.message.clone() } });
                             break;
                         }
-                        Failure::Model | Failure::Other => {
-                            notes.push(format!("{who}: {}", e.message))
-                        }
+                        Failure::Model | Failure::Other => notes.push(format!("{who}: {}", e.message)),
                     }
                 }
             }
         }
     }
     if !cancelled() {
-        send(Event::Failed {
-            chat: job.chat,
-            message: "No channel could answer.".into(),
-            notes,
-        });
+        send(Event::Failed { chat: job.chat, message: "No channel could answer.".into(), notes });
     }
 }
 
 /// Settings › Find models: the provider's models (OpenRouter: free ones first, "auto" on top).
 pub fn find_models(ch: Channel, key: String, events: Sender<Event>, repaint: impl Fn()) {
-    let result = client::list_models(ch.provider, &key)
-        .map_err(|e| e.message)
-        .map(|models| {
-            if ch.provider == Provider::OpenRouter {
-                let mut ids = vec!["auto".to_string()];
-                ids.extend(client::rank_free(&models));
-                ids.extend(models.iter().filter(|m| !m.free).map(|m| m.id.clone()));
-                ids
-            } else {
-                models.into_iter().map(|m| m.id).collect()
-            }
-        });
-    let _ = events.send(Event::Models {
-        channel: ch.id,
-        result,
+    let result = client::list_models(ch.provider, &key).map_err(|e| e.message).map(|models| {
+        if ch.provider == Provider::OpenRouter {
+            let mut ids = vec!["auto".to_string()];
+            ids.extend(client::rank_free(&models));
+            ids.extend(models.iter().filter(|m| !m.free).map(|m| m.id.clone()));
+            ids
+        } else {
+            models.into_iter().map(|m| m.id).collect()
+        }
     });
+    let _ = events.send(Event::Models { channel: ch.id, result });
     repaint();
 }
 
 /// Settings › Test this channel: a tiny question.
 pub fn test(ch: Channel, key: String, events: Sender<Event>, repaint: impl Fn()) {
-    let messages = vec![Message {
-        role: "user",
-        content: "Reply with the single word: ready".into(),
-    }];
+    let messages = vec![Message { role: "user", content: "Reply with the single word: ready".into() }];
     let models: Vec<String> = if ch.provider == Provider::OpenRouter && ch.model.trim() == "auto" {
         match free_models(&key) {
             Ok(l) => l.into_iter().take(AUTO_TRIES).collect(),
             Err(e) => {
-                let _ = events.send(Event::Test {
-                    channel: ch.id,
-                    result: Err(e),
-                });
+                let _ = events.send(Event::Test { channel: ch.id, result: Err(e) });
                 repaint();
                 return;
             }
@@ -232,13 +159,8 @@ pub fn test(ch: Channel, key: String, events: Sender<Event>, repaint: impl Fn())
     for model in models {
         match client::chat(ch.provider, &key, &model, &messages) {
             Ok(a) => {
-                let _ = events.send(Event::Ready {
-                    channel: ch.id.clone(),
-                });
-                let _ = events.send(Event::Test {
-                    channel: ch.id,
-                    result: Ok(format!("Works: {} answered.", a.model)),
-                });
+                let _ = events.send(Event::Ready { channel: ch.id.clone() });
+                let _ = events.send(Event::Test { channel: ch.id, result: Ok(format!("Works: {} answered.", a.model)) });
                 repaint();
                 return;
             }
@@ -246,13 +168,7 @@ pub fn test(ch: Channel, key: String, events: Sender<Event>, repaint: impl Fn())
                 last = format!("{model}: {}", e.message);
                 match e.failure {
                     Failure::Busy { until } | Failure::Daily { until } => {
-                        let _ = events.send(Event::Rest {
-                            channel: ch.id.clone(),
-                            rest: Rest {
-                                until,
-                                reason: e.message.clone(),
-                            },
-                        });
+                        let _ = events.send(Event::Rest { channel: ch.id.clone(), rest: Rest { until, reason: e.message.clone() } });
                         break;
                     }
                     Failure::BadKey => break,
@@ -261,9 +177,6 @@ pub fn test(ch: Channel, key: String, events: Sender<Event>, repaint: impl Fn())
             }
         }
     }
-    let _ = events.send(Event::Test {
-        channel: ch.id,
-        result: Err(last),
-    });
+    let _ = events.send(Event::Test { channel: ch.id, result: Err(last) });
     repaint();
 }

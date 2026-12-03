@@ -35,40 +35,23 @@ pub fn system_family() -> Option<String> {
     static FAMILY: OnceLock<Option<String>> = OnceLock::new();
     FAMILY
         .get_or_init(|| {
-            let gnome = run(
-                "gsettings",
-                &["get", "org.gnome.desktop.interface", "font-name"],
-            )
-            .map(|s| s.trim().trim_matches('\'').to_string())
-            .and_then(|name| {
-                // "Inter 10", "Noto Sans Bold 11": the family is what's left before the size
-                // and style words.
-                let mut words: Vec<&str> = name.split_whitespace().collect();
-                while words
-                    .last()
-                    .is_some_and(|w| w.parse::<f32>().is_ok() || STYLE_WORDS.contains(w))
-                {
-                    words.pop();
-                }
-                (!words.is_empty()).then(|| words.join(" "))
-            });
-            gnome.or_else(|| {
-                run("fc-match", &["-f", "%{family[0]}", "sans-serif"]).filter(|s| !s.is_empty())
-            })
+            let gnome = run("gsettings", &["get", "org.gnome.desktop.interface", "font-name"])
+                .map(|s| s.trim().trim_matches('\'').to_string())
+                .and_then(|name| {
+                    // "Inter 10", "Noto Sans Bold 11": the family is what's left before the size
+                    // and style words.
+                    let mut words: Vec<&str> = name.split_whitespace().collect();
+                    while words.last().is_some_and(|w| w.parse::<f32>().is_ok() || STYLE_WORDS.contains(w)) {
+                        words.pop();
+                    }
+                    (!words.is_empty()).then(|| words.join(" "))
+                });
+            gnome.or_else(|| run("fc-match", &["-f", "%{family[0]}", "sans-serif"]).filter(|s| !s.is_empty()))
         })
         .clone()
 }
 
-const STYLE_WORDS: [&str; 8] = [
-    "Regular",
-    "Bold",
-    "Italic",
-    "Oblique",
-    "Medium",
-    "Light",
-    "Semi-Bold",
-    "SemiBold",
-];
+const STYLE_WORDS: [&str; 8] = ["Regular", "Bold", "Italic", "Oblique", "Medium", "Light", "Semi-Bold", "SemiBold"];
 
 /// The installed font families an interface can use (TrueType and OpenType), sorted.
 pub fn families() -> &'static [String] {
@@ -76,23 +59,8 @@ pub fn families() -> &'static [String] {
     LIST.get_or_init(|| {
         let mut out: Vec<String> = ["TrueType", "CFF"]
             .iter()
-            .filter_map(|format| {
-                run(
-                    "fc-list",
-                    &[
-                        "--format",
-                        "%{family[0]}\n",
-                        &format!(":fontformat={format}"),
-                    ],
-                )
-            })
-            .flat_map(|s| {
-                s.lines()
-                    .map(str::trim)
-                    .filter(|l| !l.is_empty() && !l.starts_with('.'))
-                    .map(String::from)
-                    .collect::<Vec<_>>()
-            })
+            .filter_map(|format| run("fc-list", &["--format", "%{family[0]}\n", &format!(":fontformat={format}")]))
+            .flat_map(|s| s.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('.')).map(String::from).collect::<Vec<_>>())
             .collect();
         out.sort_by_key(|f| f.to_lowercase());
         out.dedup();
@@ -114,11 +82,7 @@ fn inter() -> Option<Face> {
     match get(&["Regular", "Variable"]) {
         Some(regular) => {
             let bold = get(&["SemiBold", "Bold"]).unwrap_or_else(|| regular.clone());
-            Some(Face {
-                key: "Inter".into(),
-                regular,
-                bold,
-            })
+            Some(Face { key: "Inter".into(), regular, bold })
         }
         None => installed("Inter"),
     }
@@ -137,11 +101,7 @@ fn installed(family: &str) -> Option<Face> {
         let mut lines = out.lines();
         let file = lines.next()?;
         // Variable fonts give a named instance in the upper bits; egui reads the face index only.
-        let index = lines
-            .next()
-            .and_then(|i| i.trim().parse::<u32>().ok())
-            .unwrap_or(0)
-            & 0xffff;
+        let index = lines.next().and_then(|i| i.trim().parse::<u32>().ok()).unwrap_or(0) & 0xffff;
         let bytes = std::fs::read(file).ok()?;
         let mut data = FontData::from_owned(bytes);
         data.index = index;
@@ -149,11 +109,7 @@ fn installed(family: &str) -> Option<Face> {
     };
     let face = read("weight=regular").map(|regular| {
         let bold = read("weight=demibold").unwrap_or_else(|| regular.clone());
-        Face {
-            key: family.to_string(),
-            regular,
-            bold,
-        }
+        Face { key: family.to_string(), regular, bold }
     });
     if let Ok(mut c) = cache.lock() {
         c.insert(family.to_string(), face.clone());
@@ -163,9 +119,7 @@ fn installed(family: &str) -> Option<Face> {
 
 fn run(cmd: &str, args: &[&str]) -> Option<String> {
     let out = Command::new(cmd).args(args).output().ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 #[cfg(test)]
@@ -179,14 +133,8 @@ mod tests {
 
     #[test]
     fn inter_is_bundled_when_the_craft_fonts_are() {
-        if deckcraft_fonts::CRAFT_FONTS
-            .iter()
-            .any(|f| f.family == "Inter")
-        {
-            assert_eq!(
-                face(&UiFont::Inter).map(|f| f.key).as_deref(),
-                Some("Inter")
-            );
+        if deckcraft_fonts::CRAFT_FONTS.iter().any(|f| f.family == "Inter") {
+            assert_eq!(face(&UiFont::Inter).map(|f| f.key).as_deref(), Some("Inter"));
         }
     }
 

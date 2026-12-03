@@ -75,16 +75,7 @@ pub struct Msg {
 
 impl Msg {
     pub fn new(role: Role, text: impl Into<String>) -> Msg {
-        Msg {
-            role,
-            text: text.into(),
-            meta: None,
-            notes: Vec::new(),
-            steps: Vec::new(),
-            refused: Vec::new(),
-            applied: None,
-            stats: None,
-        }
+        Msg { role, text: text.into(), meta: None, notes: Vec::new(), steps: Vec::new(), refused: Vec::new(), applied: None, stats: None }
     }
 }
 
@@ -101,20 +92,23 @@ pub struct Chat {
     pub scroll: bool,
 }
 
-/// The floating Ask AI bar, shown by the pointer after a mouse selection in tab `tab`.
+/// The Ask AI items under the right-click menu, after a right-click on a selection in tab `tab`.
 pub struct Float {
     pub at: egui::Pos2,
     pub tab: u64,
-    /// Where it was drawn last pass (a press there doesn't put it away).
+    /// Where it was drawn last pass.
     pub rect: Option<egui::Rect>,
+    /// The app's context menu it hangs under, once found.
+    pub menu: Option<egui::LayerId>,
+    /// Passes left to find that menu.
+    pub wait: u8,
 }
 
 pub struct Ai {
     pub config: Config,
-    /// The floating bar, and a selection check waiting a pass or two after a mouse release.
+    /// The Ask AI items under the right-click menu of a selection.
     pub float: Option<Float>,
-    pub float_check: Option<(egui::Pos2, u64, u8)>,
-    /// Read aloud (Piper), from the floating bar.
+    /// Read aloud (Piper).
     #[cfg(all(unix, not(target_os = "macos")))]
     pub reader: read_aloud::Reader,
     saved: Config,
@@ -139,14 +133,9 @@ impl Ai {
     pub fn new() -> Ai {
         let config = Config::load();
         let (tx, rx) = channel();
-        let keys = if config.enabled || !config.channels.is_empty() {
-            keys::Keys::start()
-        } else {
-            keys::Keys::start_idle()
-        };
+        let keys = if config.enabled || !config.channels.is_empty() { keys::Keys::start() } else { keys::Keys::start_idle() };
         Ai {
             float: None,
-            float_check: None,
             #[cfg(all(unix, not(target_os = "macos")))]
             reader: read_aloud::Reader::default(),
             saved: config.clone(),
@@ -193,13 +182,7 @@ impl Ai {
 
     fn handle(&mut self, e: Event) {
         match e {
-            Event::Answer {
-                chat,
-                text,
-                provider,
-                model,
-                notes,
-            } => {
+            Event::Answer { chat, text, provider, model, notes } => {
                 if let Some(c) = self.chats.get_mut(&chat) {
                     c.pending = None;
                     let (text, steps, refused) = context::split_steps(c.kind, &text);
@@ -212,11 +195,7 @@ impl Ai {
                     c.scroll = true;
                 }
             }
-            Event::Failed {
-                chat,
-                message,
-                notes,
-            } => {
+            Event::Failed { chat, message, notes } => {
                 if let Some(c) = self.chats.get_mut(&chat) {
                     c.pending = None;
                     let mut m = Msg::new(Role::Error, message);
@@ -240,12 +219,7 @@ impl Ai {
                 {
                     let pick = list
                         .iter()
-                        .find(|m| {
-                            m.contains("flash")
-                                && !m.contains("lite")
-                                && !m.contains("image")
-                                && !m.contains("preview")
-                        })
+                        .find(|m| m.contains("flash") && !m.contains("lite") && !m.contains("image") && !m.contains("preview"))
                         .or(list.first());
                     if let Some(m) = pick {
                         ch.model = m.clone();
@@ -274,8 +248,7 @@ impl Ai {
             return;
         };
         let Some(key) = self.keys.get(id).map(str::to_string) else {
-            self.tests
-                .insert(id.to_string(), Some(Err("Add the key first.".into())));
+            self.tests.insert(id.to_string(), Some(Err("Add the key first.".into())));
             return;
         };
         self.tests.insert(id.to_string(), None);
@@ -295,10 +268,7 @@ impl Ai {
         self.models.clear();
         self.tests.clear();
         self.key_edit.clear();
-        self.config = Config {
-            enabled: false,
-            ..Config::default()
-        };
+        self.config = Config { enabled: false, ..Config::default() };
         self.open = false;
         Config::delete_file();
         self.saved = self.config.clone();
