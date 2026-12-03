@@ -66,7 +66,9 @@ fn suggestions(kind: Kind) -> &'static [&'static str] {
     }
 }
 
-pub fn panel(app: &mut SuiteApp, ui: &mut Ui) {
+pub fn panel(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame) {
+    #[cfg(not(feature = "markd"))]
+    let _ = frame;
     if !app.ai.config.enabled || !app.ai.open {
         return;
     }
@@ -84,6 +86,11 @@ pub fn panel(app: &mut SuiteApp, ui: &mut Ui) {
         .show(ui, |ui| {
             *ui.visuals_mut() = visuals.clone();
             ui.style_mut().override_font_id = None;
+            #[cfg(feature = "markd")]
+            if app.ai.config.web {
+                web_body(app, ui, frame, chat_id, &title);
+                return;
+            }
             body(app, ui, chat_id, kind, &title, &pal);
         });
     let w = resp.response.rect.width();
@@ -92,10 +99,89 @@ pub fn panel(app: &mut SuiteApp, ui: &mut Ui) {
     }
 }
 
+/// Chat (your keys) or Web (an AI website with your own sign-in).
+fn mode_switch(app: &mut SuiteApp, ui: &mut Ui) {
+    #[cfg(feature = "markd")]
+    {
+        ui.add_space(6.0);
+        ui.selectable_value(&mut app.ai.config.web, false, "Chat").on_hover_text("Answers through your AI keys (Settings › Ask AI), and can change the document");
+        ui.selectable_value(&mut app.ai.config.web, true, "Web").on_hover_text("Gemini, ChatGPT, Claude… with your own sign-in; no key needed");
+    }
+    #[cfg(not(feature = "markd"))]
+    let _ = (app, ui);
+}
+
+/// The Web tab: the AI website, with buttons that put this tab's text into its prompt box.
+#[cfg(feature = "markd")]
+fn web_body(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame, chat_id: u64, title: &str) {
+    use super::web;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Ask AI").size(17.0).strong());
+        mode_switch(app, ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.add(egui::Button::new(RichText::new("×").size(16.0)).frame(false)).on_hover_text("Close the panel").clicked() {
+                app.ai.open = false;
+            }
+            if ui.button("New chat").on_hover_text("Back to the site's start page").clicked() {
+                let site = app.ai.config.web_site.clone();
+                app.ai.web.home(&site);
+            }
+        });
+    });
+    let mut send: Option<bool> = None; // Some(true): the selection
+    let mut site = app.ai.config.web_site.clone();
+    if !web::SITES.iter().any(|(n, _)| *n == site) {
+        site = web::SITES[0].0.to_string();
+    }
+    let has_doc = chat_id != GENERAL;
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_id_salt("craft_suite_ai_site").selected_text(site.as_str()).show_ui(ui, |ui| {
+            for (name, _) in web::SITES {
+                ui.selectable_value(&mut site, name.to_string(), *name);
+            }
+        });
+        let hint = "Puts it into the site's prompt box (and on the clipboard). Nothing is sent until you press Send on the site.";
+        if ui.add_enabled(has_doc, egui::Button::new("Send document")).on_hover_text(format!("This tab's text, headings and data. {hint}")).clicked() {
+            send = Some(false);
+        }
+        if ui.add_enabled(has_doc, egui::Button::new("Send selection")).on_hover_text(format!("The selected text or cells. {hint}")).clicked() {
+            send = Some(true);
+        }
+        if ui.button("Open in browser").on_hover_text("Open the site in your web browser, e.g. to sign in").clicked() {
+            crate::system::open(web::site_url(&site));
+        }
+    });
+    app.ai.config.web_site = site.clone();
+    if let Some(selection) = send {
+        let text = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
+            Some(Content::Doc(doc)) if selection => context::selected_text(doc),
+            Some(Content::Doc(doc)) => context::gather(doc, title, false).prompt,
+            _ => String::new(),
+        };
+        let ctx = ui.ctx().clone();
+        if text.trim().is_empty() {
+            app.message(&ctx, if selection { "Select some text first." } else { "This tab has no text to send." });
+        } else {
+            let text = if selection { format!("From \"{title}\":\n\n\"{}\"\n\n", text.trim()) } else { format!("{}\n\n", text.trim()) };
+            app.ai.web.insert(&ctx, &text);
+            app.message(&ctx, "Added to the site's prompt box (and copied). Edit it, then press Send there.");
+        }
+    }
+    ui.add_space(6.0);
+    if let Some(e) = &app.ai.web.error {
+        ui.label(RichText::new(format!("The Web tab can't open here: {e}")).weak());
+        return;
+    }
+    let rect = ui.available_rect_before_wrap();
+    ui.allocate_rect(rect, Sense::hover());
+    app.ai.web.place(ui, frame, rect, &site);
+}
+
 fn body(app: &mut SuiteApp, ui: &mut Ui, chat_id: u64, kind: Kind, title: &str, pal: &crate::tabbar::Palette) {
     // ---- header
     ui.horizontal(|ui| {
         ui.label(RichText::new("Ask AI").size(17.0).strong());
+        mode_switch(app, ui);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.add(egui::Button::new(RichText::new("×").size(16.0)).frame(false)).on_hover_text("Close the panel").clicked() {
                 app.ai.open = false;

@@ -59,6 +59,29 @@ pub fn sheet_table(doc: &mut Doc, range: Option<&str>) -> Option<(String, Table)
     Some((name, Table::from_rows(rows)))
 }
 
+/// The selected text of a tab (for a sheet: the selected cells, tab-separated).
+#[cfg_attr(not(feature = "markd"), allow(dead_code))]
+pub fn selected_text(doc: &mut Doc) -> String {
+    match doc.kind() {
+        Kind::Word | Kind::Mark => doc.command("document.selection", json!({})).ok().and_then(|v| v.get("text").and_then(Value::as_str).map(str::to_string)).unwrap_or_default(),
+        Kind::Deck => doc.command("document.inspect", json!({})).ok().and_then(|i| i.pointer("/selection/text").map(as_text)).unwrap_or_default(),
+        Kind::Grid => {
+            let inspect = doc.command("document.inspect", json!({})).unwrap_or(Value::Null);
+            let Some(range) = inspect.get("selection").and_then(Value::as_str).map(str::to_string).filter(|r| !r.is_empty()) else {
+                return String::new();
+            };
+            let Ok(read) = doc.command("sheet.read", json!({"range": range})) else {
+                return String::new();
+            };
+            read.get("values")
+                .and_then(Value::as_array)
+                .map(|rows| rows.iter().map(|r| r.as_array().map(|c| c.iter().map(cell_text).collect::<Vec<_>>().join("\t")).unwrap_or_default()).collect::<Vec<_>>().join("\n"))
+                .unwrap_or_default()
+        }
+        _ => String::new(),
+    }
+}
+
 pub fn gather(doc: &mut Doc, title: &str, private: bool) -> Gathered {
     match doc.kind() {
         Kind::Word => word(doc, title, private),

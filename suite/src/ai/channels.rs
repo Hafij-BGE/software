@@ -117,11 +117,15 @@ pub struct Config {
     /// Channel id → resting until.
     pub rests: HashMap<String, Rest>,
     pub panel_width: f32,
+    /// The panel shows the Web tab (an AI website) instead of Chat.
+    pub web: bool,
+    /// The Web tab's site (a name from `web::SITES`).
+    pub web_site: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0 }
+        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into() }
     }
 }
 

@@ -7,6 +7,8 @@
 //!   tab; suggested changes are applied to the tab when you click Apply, and undo with Ctrl+Z.
 //! - The data analyser: statistics computed here, from a CSV/TSV file or the sheet; only these
 //!   numbers go to the AI.
+//! - Web (the panel's Chat / Web switch, `web`): Gemini, ChatGPT, Claude… in the panel with the
+//!   user's own sign-in, no key; Send document / Send selection fill the site's prompt box.
 //! - Private (on by default) keeps the full text, speaker notes and data rows out.
 //!
 //! Everything lives in this folder; the rest of the suite only calls `logic`, `panel`,
@@ -22,6 +24,8 @@ mod panel;
 mod router;
 mod settings_ui;
 mod stats;
+#[cfg(feature = "markd")]
+pub mod web;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -99,6 +103,9 @@ pub struct Ai {
     /// Settings: a key being typed, per channel.
     pub key_edit: HashMap<String, String>,
     pub confirm_remove: bool,
+    /// The Web tab's AI website view.
+    #[cfg(feature = "markd")]
+    pub web: web::WebAi,
 }
 
 impl Ai {
@@ -119,6 +126,8 @@ impl Ai {
             tests: HashMap::new(),
             key_edit: HashMap::new(),
             confirm_remove: false,
+            #[cfg(feature = "markd")]
+            web: web::WebAi::default(),
         }
     }
 
