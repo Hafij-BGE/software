@@ -29,6 +29,28 @@
         }
         return document.execCommand("insertText", false, text);
       },
+      // Inserts as soon as the prompt box shows (the page may still be loading); gives up after 20 s.
+      insertSoon(text) {
+        let tries = 0;
+        const go = () => {
+          if (window.__craftAi.insert(text) || ++tries > 66) return;
+          setTimeout(go, 300);
+        };
+        go();
+      },
     }),
   });
+  // Text sent before the view existed (Shift+F1 with the panel closed): once, on the site itself.
+  const p = window.__craftAiPending;
+  if (p && location.origin === p.origin) {
+    const key = "__craftAiDone_" + p.id;
+    try {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, "1");
+        window.__craftAi.insertSoon(p.text);
+      }
+    } catch (_) {
+      window.__craftAi.insertSoon(p.text);
+    }
+  }
 })();

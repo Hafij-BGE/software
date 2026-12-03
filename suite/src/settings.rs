@@ -313,6 +313,8 @@ pub struct Settings {
     pub ctrl_n_new_tab: bool,
     /// A bar over a document whose fonts aren't installed, offering to install them (src/fontbar.rs).
     pub font_notice: bool,
+    /// The introduction (src/intro.rs) was shown; it opens on the first start until then.
+    pub intro_seen: bool,
 
     // ---- remembered
     pub recent: Vec<String>,
@@ -365,6 +367,7 @@ impl Default for Settings {
             new_tab_opens: NewTabOpens::Home,
             reuse_blank_tab: true,
             font_notice: true,
+            intro_seen: false,
             restore_tabs: true,
             single_window: true,
             middle_click_closes: true,

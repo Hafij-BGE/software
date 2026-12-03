@@ -17,6 +17,7 @@ mod app;
 mod hosts;
 mod fontbar;
 mod instance;
+mod intro;
 mod kind;
 mod look;
 // Markd tabs (the `markd` feature; see src/markd/mod.rs).

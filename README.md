@@ -233,10 +233,13 @@ and the AI sees only that tab.
   cells, make a chart). **Apply** makes them; **Ctrl+Z** undoes them. The AI can only use a short
   list of editing commands: nothing that opens, saves, prints or deletes files. Works in Word,
   Slide, Spreadsheet and Markd tabs.
+- **F1** opens and closes the Ask AI panel. **Shift+F1** puts the selected text into it (the chat box, or the Web site's prompt box), ready for your question.
 - **Web (no key):** the panel's **Chat / Web** switch. Web shows Gemini, ChatGPT, Claude, Copilot,
   Perplexity, DeepSeek, Grok or Le Chat in the panel, signed in with your own account. **Send
   document** and **Send selection** put the tab's text (or the selected cells) into the site's
-  prompt box and on the clipboard; nothing is sent until you press Send on the site.
+  prompt box and on the clipboard; nothing is sent until you press Send on the site. A site's
+  downloads (e.g. Gemini's Export › Download) go to your Downloads folder, or the folder set in
+  **Settings › Ask AI**, and open at once: documents in a new tab here.
 - **Data analyser:** **Attach CSV…** (any tab) or **Analyse sheet** (a spreadsheet tab). Craft Suite
   computes the statistics itself (n, missing, mean ± SD, median (IQR), min–max, group comparisons,
   correlations) and sends **only these numbers** to the AI, never the rows.

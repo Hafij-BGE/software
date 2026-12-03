@@ -38,13 +38,28 @@ fn press_test_keys(n: u32, raw: &mut egui::RawInput) {
         if frame.parse::<u32>().ok() != Some(n) {
             continue;
         }
+        // "Ctrl+" and "Shift+" prefixes hold those keys (Shift+End selects to the line's end).
+        let mut modifiers = egui::Modifiers::NONE;
+        let mut name = name;
+        loop {
+            if let Some(rest) = name.strip_prefix("Ctrl+") {
+                modifiers.ctrl = true;
+                modifiers.command = true;
+                name = rest;
+            } else if let Some(rest) = name.strip_prefix("Shift+") {
+                modifiers.shift = true;
+                name = rest;
+            } else {
+                break;
+            }
+        }
         let Some(key) = egui::Key::from_name(name) else {
             log::warn!("test key {name} is not an egui key");
             continue;
         };
-        log::warn!("test key {name} at frame {n}");
+        log::warn!("test key {name} ({modifiers:?}) at frame {n}");
         for pressed in [true, false] {
-            raw.events.push(egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+            raw.events.push(egui::Event::Key { key, physical_key: Some(key), pressed, repeat: false, modifiers });
         }
     }
 }

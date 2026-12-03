@@ -145,6 +145,11 @@ pub struct SuiteApp {
     pub tabbar: crate::tabbar::TabBarState,
     /// A short message at the bottom of the window, and when it appeared.
     toast: Option<(String, f64)>,
+    /// The introduction's page while it's open (src/intro.rs).
+    pub intro: Option<usize>,
+    /// Shift+F1 was pressed: the selection goes to Ask AI in this frame's `ui`.
+    #[cfg(feature = "ai")]
+    pub ai_send_selection: bool,
     /// Where the pointer last was (window edges resize it when the suite draws the title bar).
     pointer: Option<egui::Pos2>,
     /// A press on a window edge: resize from there (sent from `logic`).
@@ -214,6 +219,8 @@ fn texture(ctx: &egui::Context, name: &str, png: &[u8]) -> Option<egui::TextureH
 
 impl SuiteApp {
     pub fn new(ctx: &egui::Context, settings: Settings, request: Request, incoming: Option<Receiver<instance::Message>>) -> SuiteApp {
+        // The first start shows the introduction.
+        let intro = (!settings.intro_seen).then_some(0);
         let mut icons = HashMap::new();
         let mut big_icons = HashMap::new();
         for k in Kind::APPS.into_iter().chain([Kind::Home, Kind::Settings]) {
@@ -258,6 +265,9 @@ impl SuiteApp {
             title_sent: String::new(),
             tabbar: Default::default(),
             toast: None,
+            intro,
+            #[cfg(feature = "ai")]
+            ai_send_selection: false,
             pointer: None,
             pending_resize: None,
             decorations_sent: None,
@@ -550,6 +560,33 @@ impl SuiteApp {
         }
     }
 
+    /// The Ask AI Web view's downloads: tells the views' thread the folder, and opens or reports
+    /// the files it finished.
+    #[cfg(all(feature = "ai", feature = "markd"))]
+    fn web_downloads(&mut self, ctx: &egui::Context) {
+        let dir = Some(self.ai.config.web_download_dir.trim()).filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        if let Ok(mut d) = crate::markd::WEB_DOWNLOAD_DIR.lock()
+            && *d != dir
+        {
+            *d = dir;
+        }
+        let mut done = std::mem::take(&mut *crate::markd::WEB_DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner()));
+        done.dedup(); // a view made again adds its handlers again
+        for (file, saved) in done {
+            if !saved {
+                self.message(ctx, format!("The download failed: {file}"));
+            } else if !self.ai.config.web_open_downloads {
+                self.message(ctx, format!("Downloaded to {file}"));
+            } else if Kind::for_path(&file).is_some() {
+                self.open(ctx, &file);
+                self.message(ctx, format!("Downloaded and opened: {file}"));
+            } else {
+                crate::system::open(&file);
+                self.message(ctx, format!("Downloaded: {file}"));
+            }
+        }
+    }
+
     /// Opens a file: shows its tab when it's already open, else in an untouched blank tab of its
     /// app (when that's the active tab and the setting is on), in place of an active Home page,
     /// or in a new tab.
@@ -745,6 +782,28 @@ impl SuiteApp {
             false
         });
         self.actions.extend(actions);
+        // F1: opens and closes the Ask AI panel (no app uses F1). Not during a slideshow.
+        #[cfg(feature = "ai")]
+        if self.ai.config.enabled && !self.presenting() {
+            let (mut toggle, mut send) = (false, false);
+            raw.events.retain(|e| {
+                let egui::Event::Key { key: egui::Key::F1, pressed, repeat, modifiers, .. } = e else { return true };
+                let first = *pressed && !*repeat;
+                if modifiers.is_none() {
+                    toggle |= first;
+                } else if modifiers.shift_only() {
+                    // Shift+F1: the selection goes to Ask AI (its chat box, or the Web site's prompt box).
+                    send |= first;
+                } else {
+                    return true;
+                }
+                false
+            });
+            if toggle {
+                self.ai.open = !self.ai.open;
+            }
+            self.ai_send_selection |= send;
+        }
     }
 
     fn update_title(&mut self, ctx: &egui::Context) {
@@ -1198,6 +1257,10 @@ impl eframe::App for SuiteApp {
         if !presenting {
             crate::tabbar::show(self, ui);
             #[cfg(feature = "ai")]
+            if std::mem::take(&mut self.ai_send_selection) {
+                crate::ai::send_selection(self, ui.ctx());
+            }
+            #[cfg(feature = "ai")]
             crate::ai::panel(self, ui, frame);
         }
         let skipped = self.skip_frame;
@@ -1243,6 +1306,9 @@ impl eframe::App for SuiteApp {
             crate::tabbar::app_window_controls(ui.ctx(), app_area, title_h);
         }
         self.show_prompt(ui.ctx());
+        if !presenting {
+            crate::intro::show(self, ui.ctx());
+        }
         self.show_toast(ui);
         if self.integrated() && !presenting {
             self.window_frame(ui.ctx());
@@ -1257,6 +1323,8 @@ impl eframe::App for SuiteApp {
             crate::markd::sync(ui.ctx(), frame, Some(active), views, skipped);
             #[cfg(feature = "ai")]
             self.ai.web.sync(ui.ctx(), skipped);
+            #[cfg(feature = "ai")]
+            self.web_downloads(ui.ctx());
         }
         #[cfg(not(feature = "markd"))]
         let _ = skipped;

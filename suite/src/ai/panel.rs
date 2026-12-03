@@ -48,7 +48,7 @@ pub fn bar_button(app: &mut SuiteApp, ui: &mut Ui, size: egui::Vec2) {
     ];
     ui.painter().add(egui::Shape::convex_polygon(pts, accent, Stroke::NONE));
     ui.painter().text(egui::pos2(rect.left() + 25.0, rect.center().y), egui::Align2::LEFT_CENTER, "Ask AI", egui::FontId::proportional(13.0), v.text_color());
-    if resp.on_hover_text("Ask AI about this tab").clicked() {
+    if resp.on_hover_text("Ask AI about this tab (F1)").clicked() {
         app.ai.open = !app.ai.open;
     }
 }
@@ -97,6 +97,35 @@ pub fn panel(app: &mut SuiteApp, ui: &mut Ui, frame: &eframe::Frame) {
     if (w - app.ai.config.panel_width).abs() > 4.0 && !ctx.input(|i| i.pointer.any_down()) {
         app.ai.config.panel_width = w.clamp(300.0, 900.0);
     }
+}
+
+/// Shift+F1: the selected text goes to Ask AI, quoted with the tab's name: into the chat box on
+/// Chat, or into the site's prompt box on Web. Nothing is sent; the panel opens to show it.
+pub fn send_selection(app: &mut SuiteApp, ctx: &egui::Context) {
+    let (chat_id, kind) = active_chat(app);
+    let title = app.tab(app.active).map(|t| t.title()).unwrap_or_default();
+    let text = match app.tabs.iter_mut().find(|t| t.id == chat_id).map(|t| &mut t.content) {
+        Some(Content::Doc(doc)) => context::selected_text(doc),
+        _ => String::new(),
+    };
+    if text.trim().is_empty() {
+        app.message(ctx, "Select some text first, then press Shift+F1.");
+        return;
+    }
+    app.ai.open = true;
+    let quoted = format!("From \"{title}\":\n\n\"{}\"\n\n", text.trim());
+    #[cfg(feature = "markd")]
+    if app.ai.config.web {
+        app.ai.web.insert(ctx, &quoted);
+        app.message(ctx, "Added to the site's prompt box (and copied). Add your question, then press Send there.");
+        return;
+    }
+    let chat = app.ai.chat(chat_id, kind);
+    if !chat.input.trim().is_empty() {
+        chat.input.push_str("\n\n");
+    }
+    chat.input.push_str(&quoted);
+    app.message(ctx, "Added to the Ask AI box. Add your question, then press Send.");
 }
 
 /// Chat (your keys) or Web (an AI website with your own sign-in).

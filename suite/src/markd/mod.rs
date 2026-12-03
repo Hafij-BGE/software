@@ -100,6 +100,45 @@ pub enum Cmd {
 /// The Ask AI Web view was clicked and has the keyboard (set on the views' thread).
 pub(crate) static WEB_FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Files the Ask AI Web view finished downloading: (the file, saved). Set on the views' thread,
+/// shown as a message by the app.
+pub(crate) static WEB_DOWNLOADS: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+
+/// Where the Web view saves downloads (Settings › Ask AI); `None`: the system's Downloads folder.
+pub(crate) static WEB_DOWNLOAD_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+/// A Web view download starts (views' thread): `path` (the Downloads folder and the site's file
+/// name) moves to the chosen folder, never over an existing file.
+pub(crate) fn web_download_path(path: &mut std::path::PathBuf) -> bool {
+    let mut dir = WEB_DOWNLOAD_DIR.lock().ok().and_then(|d| d.clone());
+    // Without a Downloads folder set up (no XDG user dirs) wry picks the working folder: ~/Downloads instead.
+    if dir.is_none() && std::env::current_dir().is_ok_and(|c| path.parent() == Some(c.as_path())) {
+        dir = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| std::path::PathBuf::from(h).join("Downloads"));
+    }
+    if let (Some(dir), Some(name)) = (dir, path.file_name().map(|n| n.to_owned())) {
+        let _ = std::fs::create_dir_all(&dir);
+        let name = std::path::Path::new(&name);
+        let stem = name.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let ext = name.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let mut p = dir.join(name);
+        let mut n = 1;
+        while p.exists() {
+            p = dir.join(format!("{stem} ({n}){ext}"));
+            n += 1;
+        }
+        *path = p;
+    }
+    true
+}
+
+/// A Web view download ended (views' thread).
+pub(crate) fn web_downloaded(file: String, saved: bool) {
+    if let Ok(mut d) = WEB_DOWNLOADS.lock() {
+        d.push((file, saved));
+    }
+    repaint();
+}
+
 /// The suite's native window, which views go in.
 pub(crate) fn parent_of(frame: &eframe::Frame) -> Result<u64, String> {
     host::available()?;

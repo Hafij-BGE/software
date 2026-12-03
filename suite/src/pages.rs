@@ -928,6 +928,7 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
         });
     });
 
+    let mut show_intro = false;
     card(ui, pal, "Behaviour", "", |ui| {
         grid(ui, "behaviour", |ui| {
             let s = &mut app.settings;
@@ -953,6 +954,9 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
             ui.vertical(|ui| {
                 ui.checkbox(&mut s.restore_tabs, "Reopen the files that were open last time");
                 ui.checkbox(&mut s.check_updates_on_start, "Check for updates");
+                if ui.button("Show the introduction").clicked() {
+                    show_intro = true;
+                }
             });
             ui.end_row();
 
@@ -980,6 +984,8 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
                     ("Ctrl+Alt+Insert", "New tab"),
                     ("Ctrl+Alt+F4", "Close the tab"),
                     ("Ctrl+Alt+Home", "Home page"),
+                    ("F1", "Open or close Ask AI"),
+                    ("Shift+F1", "Put the selected text into Ask AI (its box, or the Web site's prompt box)"),
                 ] {
                     ui.label(RichText::new(format!("{keys}: {what}")).size(12.5));
                 }
@@ -987,6 +993,9 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
             ui.end_row();
         });
     });
+    if show_intro {
+        app.intro = Some(0);
+    }
 
     #[cfg(feature = "ai")]
     crate::ai::settings_card(app, ui, pal);

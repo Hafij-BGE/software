@@ -10,6 +10,26 @@ use crate::tabbar::Palette;
 const GREEN: Color32 = Color32::from_rgb(0x1f, 0x9d, 0x55);
 const AMBER: Color32 = Color32::from_rgb(0xc7, 0x7c, 0x02);
 
+/// The Web tab's downloads (a site's Export › Download): the folder, and whether they open.
+#[cfg(feature = "markd")]
+fn web_downloads(ai: &mut super::Ai, ui: &mut Ui) {
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Web downloads go to");
+        let shown = if ai.config.web_download_dir.trim().is_empty() { "Downloads".to_string() } else { ai.config.web_download_dir.clone() };
+        ui.label(RichText::new(shown).strong());
+        if ui.button("Change…").clicked()
+            && let Some(dir) = rfd::FileDialog::new().set_title("Folder for Web downloads").pick_folder()
+        {
+            ai.config.web_download_dir = dir.display().to_string();
+        }
+        if !ai.config.web_download_dir.is_empty() && ui.button("Downloads").on_hover_text("Back to the Downloads folder").clicked() {
+            ai.config.web_download_dir.clear();
+        }
+    });
+    ui.checkbox(&mut ai.config.web_open_downloads, "Open Web downloads (documents in a new tab here)");
+}
+
 pub fn settings_card(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
     crate::pages::card(ui, pal, "Ask AI", "An assistant beside your tabs, through AI providers you choose, with your own keys.", |ui| {
         let ai = &mut app.ai;
@@ -22,6 +42,8 @@ pub fn settings_card(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
         }
         ai.keys.ensure_started();
         ui.checkbox(&mut ai.config.private, "New chats start Private (full text, speaker notes and data rows stay out)");
+        #[cfg(feature = "markd")]
+        web_downloads(ai, ui);
         ui.add_space(8.0);
         match &ai.keys.state {
             State::Loading | State::Idle => {

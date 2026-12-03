@@ -32,7 +32,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-pub use panel::{BUTTON_W, bar_button, panel};
+pub use panel::{BUTTON_W, bar_button, panel, send_selection};
 pub use settings_ui::settings_card;
 
 use crate::app::{Content, SuiteApp};
