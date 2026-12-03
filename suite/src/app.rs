@@ -787,15 +787,21 @@ impl SuiteApp {
         if self.ai.config.enabled && !self.presenting() {
             let (mut toggle, mut send) = (false, false);
             raw.events.retain(|e| {
-                let egui::Event::Key { key: egui::Key::F1, pressed, repeat, modifiers, .. } = e else { return true };
+                let egui::Event::Key { key, physical_key, pressed, repeat, modifiers, .. } = e else { return true };
+                if *key != egui::Key::F1 && *physical_key != Some(egui::Key::F1) {
+                    return true;
+                }
                 let first = *pressed && !*repeat;
-                if modifiers.is_none() {
+                // Alt is ignored: some X11 setups report it held on every key (a stray Mod1), which
+                // made Shift+F1 look like Shift+Alt+F1. Ctrl+F1 stays with the apps.
+                if modifiers.ctrl || modifiers.command || modifiers.mac_cmd {
+                    return true;
+                }
+                if !modifiers.shift {
                     toggle |= first;
-                } else if modifiers.shift_only() {
+                } else {
                     // Shift+F1: the selection goes to Ask AI (its chat box, or the Web site's prompt box).
                     send |= first;
-                } else {
-                    return true;
                 }
                 false
             });
