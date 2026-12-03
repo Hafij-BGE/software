@@ -1495,6 +1495,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-font-files"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "memmap2",
+]
+
+[[package]]
 name = "craft-font-manager"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=82ae5969349f2f70175011e01983eea32e4ae905#82ae5969349f2f70175011e01983eea32e4ae905"
@@ -1550,6 +1558,17 @@ dependencies = [
 name = "craft-fonts-build"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=82ae5969349f2f70175011e01983eea32e4ae905#82ae5969349f2f70175011e01983eea32e4ae905"
+
+[[package]]
+name = "craft-gallery"
+version = "0.1.0"
+dependencies = [
+ "egui",
+ "image",
+ "serde_json",
+ "ureq",
+ "vello_cpu",
+]
 
 [[package]]
 name = "craft-gpu"
@@ -2469,6 +2488,7 @@ name = "deckcraft-engine"
 version = "0.20.0"
 dependencies = [
  "chrono",
+ "craft-gallery",
  "craft-metafile",
  "craft-mime",
  "deckcraft-anim",
@@ -2498,6 +2518,7 @@ name = "deckcraft-fonts"
 version = "0.20.0"
 dependencies = [
  "craft",
+ "craft-font-files",
  "epaint_default_fonts",
  "harfrust 0.13.3",
  "kurbo",
@@ -2657,6 +2678,7 @@ version = "0.20.0"
 dependencies = [
  "chrono",
  "craft",
+ "craft-gallery",
  "craft-update",
  "deckcraft-anim",
  "deckcraft-color",
