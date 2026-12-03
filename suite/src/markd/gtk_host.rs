@@ -137,7 +137,68 @@ fn apply(cmd: Cmd) {
         Cmd::Destroy(id) => {
             VIEWS.with(|views| views.borrow_mut().remove(&id));
         }
+        Cmd::CreateWeb { id, parent, rect, url, init } => {
+            if let Err(e) = create_web(id, parent, rect, &url, init) {
+                log::warn!("web AI view: {e}");
+            }
+        }
+        Cmd::Load(id, url) => with_view(id, |v| {
+            let _ = v.webview.load_url(&url);
+        }),
     }
+}
+
+thread_local! {
+    /// The AI websites keep their sign-in apart from Markd's storage.
+    static WEB_CONTEXT: RefCell<Option<wry::WebContext>> = const { RefCell::new(None) };
+}
+
+/// WebKitGTK's own user agent makes some AI sites (Gemini) never answer; they work as Safari.
+const SAFARI_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
+
+/// The Ask AI panel's Web view: an AI website, signed in with the user's own account.
+fn create_web(id: u64, parent: u64, rect: PxRect, url: &str, init: String) -> Result<(), String> {
+    let webview = WEB_CONTEXT.with(|context| -> Result<wry::WebView, String> {
+        let mut context = context.borrow_mut();
+        let context = context.get_or_insert_with(|| wry::WebContext::new(data_dir().map(|d| d.with_file_name("webai"))));
+        wry::WebViewBuilder::new_with_web_context(context)
+            .with_id("webai")
+            .with_user_agent(SAFARI_UA)
+            .with_initialization_script_for_main_only(init, true)
+            .with_navigation_handler(web_navigation)
+            .with_new_window_req_handler(move |url, _| {
+                // Sign-in pages and links the site opens in a new window: here, in the same view.
+                if web_navigation(url.clone()) {
+                    super::send(Cmd::Load(id, url));
+                }
+                wry::NewWindowResponse::Deny
+            })
+            .with_devtools(cfg!(debug_assertions))
+            .with_bounds(bounds(rect))
+            .with_url(url)
+            .build_as_child(&Parent(parent))
+            .map_err(|e| e.to_string())
+    })?;
+    // A click gives the page the keyboard (an X11 child window gets keys only with the focus).
+    webview.webview().connect_button_press_event(|w, _| {
+        if let Some(xid) = w.toplevel().and_then(|t| t.window()).and_then(|g| g.downcast::<gdkx11::X11Window>().ok()).map(|x| x.xid()) {
+            x_focus_page(xid as u64);
+        }
+        super::WEB_FOCUSED.store(true, std::sync::atomic::Ordering::Relaxed);
+        glib::Propagation::Proceed
+    });
+    VIEWS.with(|views| views.borrow_mut().insert(id, View { webview, parent }));
+    Ok(())
+}
+
+/// Web pages (the AI site, its sign-in) stay in the view; mail and other links go to the system.
+fn web_navigation(url: String) -> bool {
+    let lower = url.to_ascii_lowercase();
+    if ["https://", "http://", "about:", "data:", "blob:"].iter().any(|p| lower.starts_with(p)) {
+        return true;
+    }
+    crate::system::open(&url);
+    false
 }
 
 fn with_view(id: u64, f: impl FnOnce(&View)) {

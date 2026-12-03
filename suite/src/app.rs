@@ -413,7 +413,7 @@ impl SuiteApp {
         id
     }
 
-    fn message(&mut self, ctx: &egui::Context, text: impl Into<String>) {
+    pub(crate) fn message(&mut self, ctx: &egui::Context, text: impl Into<String>) {
         self.toast = Some((text.into(), ctx.input(|i| i.time)));
     }
 
@@ -1198,7 +1198,7 @@ impl eframe::App for SuiteApp {
         if !presenting {
             crate::tabbar::show(self, ui);
             #[cfg(feature = "ai")]
-            crate::ai::panel(self, ui);
+            crate::ai::panel(self, ui, frame);
         }
         let skipped = self.skip_frame;
         // The app's area, whose top row gets the window buttons with `buttons_in_app`.
@@ -1255,6 +1255,8 @@ impl eframe::App for SuiteApp {
                 _ => None,
             });
             crate::markd::sync(ui.ctx(), frame, Some(active), views, skipped);
+            #[cfg(feature = "ai")]
+            self.ai.web.sync(ui.ctx(), skipped);
         }
         #[cfg(not(feature = "markd"))]
         let _ = skipped;

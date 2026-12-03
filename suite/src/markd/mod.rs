@@ -90,6 +90,20 @@ pub enum Cmd {
     Unfocus(u64),
     Eval(u64, String),
     Destroy(u64),
+    /// The Ask AI panel's Web view: an AI website (`url`) with the user's own sign-in, and
+    /// `init` (the prompt-box helper) run in every page it loads.
+    CreateWeb { id: u64, parent: u64, rect: PxRect, url: String, init: String },
+    /// Open `url` in a view.
+    Load(u64, String),
+}
+
+/// The Ask AI Web view was clicked and has the keyboard (set on the views' thread).
+pub(crate) static WEB_FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The suite's native window, which views go in.
+pub(crate) fn parent_of(frame: &eframe::Frame) -> Result<u64, String> {
+    host::available()?;
+    host::parent_of(frame)
 }
 
 /// The tabs' shared states by id, for the page server and the bridge.
@@ -116,7 +130,7 @@ fn repaint() {
 }
 
 /// Hands `cmd` to the views' thread.
-fn send(cmd: Cmd) {
+pub(crate) fn send(cmd: Cmd) {
     host::send(cmd);
 }
 
@@ -602,7 +616,7 @@ impl Drop for MarkTab {
     }
 }
 
-fn to_px(r: egui::Rect, ppp: f32) -> PxRect {
+pub(crate) fn to_px(r: egui::Rect, ppp: f32) -> PxRect {
     let x = (r.min.x * ppp).round() as i32;
     let y = (r.min.y * ppp).round() as i32;
     let w = ((r.max.x * ppp).round() as i32 - x).max(1) as u32;
@@ -612,7 +626,7 @@ fn to_px(r: egui::Rect, ppp: f32) -> PxRect {
 
 /// Something egui shows above the panels (a menu, a popup, a prompt) overlaps `area`: the native
 /// view would hide it, so the view steps aside meanwhile.
-fn covered(ctx: &egui::Context, area: egui::Rect) -> bool {
+pub(crate) fn covered(ctx: &egui::Context, area: egui::Rect) -> bool {
     let toast = egui::Id::new("craft_suite_toast");
     ctx.memory(|m| {
         m.areas().visible_layer_ids().into_iter().any(|layer| {
