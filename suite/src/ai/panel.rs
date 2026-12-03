@@ -265,17 +265,18 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let menu = ctx.memory(|m| m.areas().is_visible(&layer).then(|| m.area_rect(layer.id)).flatten());
     // A press on our items may close the app's menu before the click ends: stay until it does.
     let held = ctx.input(|i| (i.pointer.any_down() || i.pointer.any_released()) && i.pointer.interact_pos().zip(f.rect).is_some_and(|(p, r)| r.contains(p)));
-    let (pos, pivot, width) = match (menu, f.rect) {
+    let (pos, pivot, width, joined) = match (menu, f.rect) {
         (Some(menu), _) => {
             // Under the menu, as wide as it; above it when the screen ends below.
             // Under the menu; beside it, level with its foot, when the screen ends below (above,
             // the app's mini toolbar may sit).
             let h = f.rect.map_or(210.0, |r| r.height());
             let below = menu.bottom() + h + 4.0 < ctx.content_rect().bottom();
-            let (pos, pivot) = if below { (menu.left_bottom() + egui::vec2(0.0, 2.0), egui::Align2::LEFT_TOP) } else { (menu.right_bottom() + egui::vec2(2.0, 0.0), egui::Align2::LEFT_BOTTOM) };
-            (pos, pivot, menu.width())
+            // Joined: over the menu's bottom padding and rounded corners, so the two read as one menu.
+            let (pos, pivot) = if below { (menu.left_bottom() - egui::vec2(0.0, JOIN), egui::Align2::LEFT_TOP) } else { (menu.right_bottom() + egui::vec2(2.0, 0.0), egui::Align2::LEFT_BOTTOM) };
+            (pos, pivot, menu.width(), below)
         }
-        (None, Some(r)) if held => (r.min, egui::Align2::LEFT_TOP, r.width()),
+        (None, Some(r)) if held => (r.min, egui::Align2::LEFT_TOP, r.width(), false),
         _ => {
             app.ai.float = None;
             return;
@@ -283,25 +284,41 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     };
     let mut picked = None;
     let mut read = false;
-    let area = egui::Area::new(ours).order(egui::Order::Foreground).fixed_pos(pos).pivot(pivot).constrain(true).show(ctx, |ui| {
-        egui::Frame::menu(ui.style()).show(ui, |ui| {
-            ui.set_min_width(width - 12.0);
-            ui.set_max_width(width - 12.0);
+    // Above the app's menu (both are Foreground windows), so the join hides its bottom edge.
+    let area = egui::Area::new(ours).order(egui::Order::Tooltip).fixed_pos(pos).pivot(pivot).constrain(true).show(ctx, |ui| {
+        let style = ui.style().clone();
+        let mut frame = egui::Frame::menu(&style);
+        let r = frame.corner_radius;
+        if joined {
+            // Square top corners and no shadow above: it continues the menu.
+            frame.corner_radius = CornerRadius { nw: 0, ne: 0, sw: r.sw, se: r.se };
+            frame.shadow.offset[1] = frame.shadow.offset[1].max(frame.shadow.blur as i8 / 2);
+        }
+        let inner = width - f32::from(frame.inner_margin.leftf() as i8) - frame.inner_margin.rightf() - 2.0 * frame.stroke.width;
+        frame.show(ui, |ui| {
+            ui.set_width(inner);
             ui.spacing_mut().item_spacing.y = 0.0;
+            if joined {
+                // Cover the menu's bottom border, then the divider the picture has.
+                let top = ui.max_rect().top() - frame.inner_margin.topf();
+                let x = ui.max_rect().x_range().expand(frame.inner_margin.leftf() - frame.stroke.width);
+                ui.painter().rect_filled(egui::Rect::from_x_y_ranges(x, top - JOIN..=top + 1.0), 0.0, frame.fill);
+            }
+            ui.add_space(2.0);
+            let line = ui.visuals().widgets.noninteractive.bg_stroke;
+            let (sep, _) = ui.allocate_exact_size(egui::vec2(inner, 7.0), Sense::hover());
+            ui.painter().hline(sep.x_range().shrink(6.0), sep.center().y, line);
             for (i, (label, task)) in FLOAT_TASKS.iter().enumerate() {
-                let resp = if i == 0 { menu_item(ui, label, Some(sparkle), ui.visuals().selection.bg_fill) } else { menu_item(ui, label, None, Color32::TRANSPARENT) };
+                let resp = menu_item(ui, label, ICONS[i], i == 0);
                 if resp.clicked() {
                     picked = Some(*task);
                 }
             }
             #[cfg(all(unix, not(target_os = "macos")))]
-            {
-                ui.separator();
-                let c = ui.visuals().text_color();
-                if menu_item(ui, "Read aloud    Ctrl+Shift+U", Some(speaker), c).on_hover_text("Read the selection with your Piper voice (as in Inkwell PDF)").clicked() {
-                    read = true;
-                }
+            if menu_item(ui, "Read aloud    Ctrl+Shift+U", speaker_color, false).on_hover_text("Read the selection with your Piper voice (as in Inkwell PDF)").clicked() {
+                read = true;
             }
+            ui.add_space(2.0);
         });
     });
     // Keep the menu's popup open while the pointer works in ours.
@@ -324,22 +341,87 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let _ = read;
 }
 
+/// How far the items overlap the app's menu when joined under it (its bottom padding and corners).
+const JOIN: f32 = 5.0;
+
+/// The items' coloured icons, in FLOAT_TASKS order.
+const ICONS: [fn(&egui::Painter, egui::Pos2); 5] = [sparkle_color, explain_icon, summary_icon, pencil_icon, translate_icon];
+
+const PURPLE: Color32 = Color32::from_rgb(124, 77, 255);
+const BLUE: Color32 = Color32::from_rgb(25, 118, 230);
+
+fn sparkle_color(p: &egui::Painter, c: egui::Pos2) {
+    sparkle(p, c, PURPLE);
+    sparkle(p, c + egui::vec2(6.5, -6.0), BLUE.gamma_multiply(0.9));
+}
+
+fn speaker_color(p: &egui::Painter, c: egui::Pos2) {
+    speaker(p, c, PURPLE);
+}
+
+/// A speech bubble with two dots.
+fn explain_icon(p: &egui::Painter, c: egui::Pos2) {
+    let s = Stroke::new(1.5, PURPLE);
+    p.circle_stroke(c, 7.0, s);
+    p.line_segment([c + egui::vec2(-4.0, 5.5), c + egui::vec2(-7.0, 8.5)], s);
+    for dx in [-3.0, 0.0, 3.0] {
+        p.circle_filled(c + egui::vec2(dx, 0.0), 1.1, Color32::from_rgb(0, 150, 160));
+    }
+}
+
+/// Two pages with lines.
+fn summary_icon(p: &egui::Painter, c: egui::Pos2) {
+    let plum = Color32::from_rgb(142, 36, 120);
+    let s = Stroke::new(1.4, plum);
+    p.rect_stroke(egui::Rect::from_center_size(c + egui::vec2(-2.5, -2.0), egui::vec2(10.0, 12.0)), 1.5, s, egui::StrokeKind::Middle);
+    let front = egui::Rect::from_center_size(c + egui::vec2(2.5, 2.5), egui::vec2(10.0, 12.0));
+    p.rect(front, 1.5, p.ctx().global_style().visuals.window_fill, s, egui::StrokeKind::Middle);
+    for dy in [-2.5, 0.5, 3.5] {
+        p.hline(front.x_range().shrink(2.5), front.center().y + dy, Stroke::new(1.2, plum));
+    }
+}
+
+/// An orange pencil.
+fn pencil_icon(p: &egui::Painter, c: egui::Pos2) {
+    let d = egui::vec2(0.707, -0.707);
+    let n = egui::vec2(0.707, 0.707);
+    let a = c - d * 7.0;
+    let b = c + d * 6.0;
+    let body = vec![a + d * 3.0 + n * 2.6, b + n * 2.6, b - n * 2.6, a + d * 3.0 - n * 2.6];
+    p.add(egui::Shape::convex_polygon(body, Color32::from_rgb(245, 150, 30), Stroke::NONE));
+    p.add(egui::Shape::convex_polygon(vec![a, a + d * 3.0 + n * 2.6, a + d * 3.0 - n * 2.6], Color32::from_rgb(90, 60, 40), Stroke::NONE));
+    p.line_segment([b + n * 2.6, b - n * 2.6], Stroke::new(2.0, Color32::from_rgb(230, 90, 90)));
+}
+
+/// A big blue A and a small dark a: one language into another.
+fn translate_icon(p: &egui::Painter, c: egui::Pos2) {
+    p.text(c + egui::vec2(-3.0, -2.0), egui::Align2::CENTER_CENTER, "A", egui::FontId::proportional(14.0), BLUE);
+    p.text(c + egui::vec2(4.5, 4.0), egui::Align2::CENTER_CENTER, "a", egui::FontId::proportional(11.0), p.ctx().global_style().visuals.text_color());
+}
+
 /// A row like the context menu's own: full width, the icon in the icon column, a hover fill.
-fn menu_item(ui: &mut egui::Ui, label: &str, icon: Option<fn(&egui::Painter, egui::Pos2, Color32)>, color: Color32) -> egui::Response {
+/// `lead`: the first row, tinted and with a › (it opens Ask AI with the selection).
+fn menu_item(ui: &mut egui::Ui, label: &str, icon: fn(&egui::Painter, egui::Pos2), lead: bool) -> egui::Response {
     let (text, keys) = label.split_once("    ").map_or((label, ""), |(t, k)| (t, k.trim()));
-    let h = 26.0;
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(160.0), h), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 28.0), Sense::click());
     let v = ui.visuals();
-    if resp.hovered() {
-        ui.painter().rect_filled(rect, CornerRadius::same(4), v.widgets.hovered.weak_bg_fill);
+    let tint = PURPLE.gamma_multiply(if resp.hovered() { 0.22 } else { 0.12 });
+    if lead {
+        ui.painter().rect_filled(rect.shrink2(egui::vec2(2.0, 1.0)), CornerRadius::same(6), tint);
+    } else if resp.hovered() {
+        ui.painter().rect_filled(rect.shrink2(egui::vec2(2.0, 1.0)), CornerRadius::same(6), v.widgets.hovered.weak_bg_fill);
     }
-    if let Some(icon) = icon {
-        icon(ui.painter(), egui::pos2(rect.left() + 14.0, rect.center().y), color);
-    }
+    icon(ui.painter(), egui::pos2(rect.left() + 16.0, rect.center().y));
     let font = egui::TextStyle::Button.resolve(ui.style());
-    ui.painter().text(egui::pos2(rect.left() + 32.0, rect.center().y), egui::Align2::LEFT_CENTER, text, font.clone(), v.text_color());
-    if !keys.is_empty() {
-        ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
+    let label = if lead { egui::RichText::new(text).strong().text().to_string() } else { text.to_string() };
+    ui.painter().text(egui::pos2(rect.left() + 36.0, rect.center().y), egui::Align2::LEFT_CENTER, label, font.clone(), v.text_color());
+    if lead {
+        let x = rect.right() - 14.0;
+        let s = Stroke::new(1.5, v.text_color());
+        ui.painter().line_segment([egui::pos2(x - 2.5, rect.center().y - 4.5), egui::pos2(x + 2.0, rect.center().y)], s);
+        ui.painter().line_segment([egui::pos2(x + 2.0, rect.center().y), egui::pos2(x - 2.5, rect.center().y + 4.5)], s);
+    } else if !keys.is_empty() {
+        ui.painter().text(egui::pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, keys, font, v.weak_text_color());
     }
     resp
 }
