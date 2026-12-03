@@ -144,6 +144,11 @@ fn main() -> std::process::ExitCode {
         Box::new(move |cc| {
             // WordCraft's craft runtime, before the first pass (its hooks must run for every pass).
             hosts::word_install_runtime(&cc.egui_ctx);
+            // Slide tabs count the displays through the window (Presenter View needs a second).
+            if let Some(window) = cc.winit_window() {
+                let window = window.clone();
+                hosts::set_suite_window(Box::new(move || window.available_monitors().collect::<std::collections::BTreeSet<_>>().len()));
+            }
             let incoming = settings.single_window.then(|| instance::serve(cc.egui_ctx.clone())).flatten();
             Ok(Box::new(app::SuiteApp::new(&cc.egui_ctx, settings, request, incoming)))
         }),

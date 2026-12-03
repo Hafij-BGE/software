@@ -471,8 +471,14 @@ impl Doc {
                     input
                 });
             }
-            Doc::Deck(t) => t.app.raw_input_hook(ctx, raw),
-            Doc::Grid(t) => t.app.raw_input_hook(ctx, raw),
+            Doc::Deck(t) => {
+                t.app.raw_input_hook(ctx, raw);
+                hold_escapes(raw);
+            }
+            Doc::Grid(t) => {
+                t.app.raw_input_hook(ctx, raw);
+                hold_escapes(raw);
+            }
             #[cfg(feature = "markd")]
             Doc::Mark(t) => {
                 // A click on the window outside the page takes the keyboard back from it.
@@ -492,7 +498,9 @@ impl Doc {
                 // runtime's close path only gets the platform quit (macOS) from here.
                 craft::ui::shell::embed::logic(ctx, || craft::ui::shell::embed::CloseDecision::Close);
             }
-            Doc::Deck(t) => t.app.logic(ctx),
+            Doc::Deck(t) => {
+                t.app.logic(ctx);
+            }
             Doc::Grid(t) => {
                 t.app.logic(ctx);
                 t.app.poll_printing(ctx);
@@ -566,8 +574,14 @@ impl Doc {
                 t.title_h = craft::ui::runtime::env::Env::of(ui).tokens.size.bar.title;
                 t.panels.pump_with(t.app.dialog_host_mut(), Some(frame));
             }
-            Doc::Deck(t) => t.app.ui(ui),
-            Doc::Grid(t) => t.app.ui(ui),
+            Doc::Deck(t) => {
+                give_back_escapes(ui.ctx());
+                t.app.ui(ui);
+            }
+            Doc::Grid(t) => {
+                give_back_escapes(ui.ctx());
+                t.app.ui(ui);
+            }
             #[cfg(feature = "markd")]
             Doc::Mark(t) => t.ui(ui, frame),
         }
@@ -843,7 +857,68 @@ fn word_save_prefs() {
     }
 }
 
+// ---- Esc in Slide and Sheet tabs ---------------------------------------------------------------
+
+thread_local! {
+    /// This pass's Esc key events, kept away from WordCraft's craft runtime (fix 14).
+    static HELD_ESCAPES: RefCell<Vec<egui::Event>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Takes the Esc key events out of a Slide or Sheet tab's input before the pass begins. WordCraft's
+/// craft runtime is installed on the whole window and takes an Esc that no craft control has
+/// focus for as its own "cancel", so DeckCraft never saw it: a slideshow didn't end on Esc.
+fn hold_escapes(raw: &mut egui::RawInput) {
+    let mut held = Vec::new();
+    raw.events.retain(|e| {
+        let esc = matches!(e, egui::Event::Key { key: egui::Key::Escape, .. });
+        if esc {
+            held.push(e.clone());
+        }
+        !esc
+    });
+    HELD_ESCAPES.with(|h| h.borrow_mut().extend(held));
+}
+
+/// Hands the held Esc events back to the pass, after the runtime's begin step, for the tab's app.
+/// It runs at the start of the tab's `ui`: input given back in `logic` is gone again by then.
+fn give_back_escapes(ctx: &egui::Context) {
+    let held = HELD_ESCAPES.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    if held.is_empty() {
+        return;
+    }
+    ctx.input_mut(|i| {
+        for e in held {
+            if let egui::Event::Key { key, pressed, .. } = e {
+                if pressed {
+                    i.keys_down.insert(key);
+                } else {
+                    i.keys_down.remove(&key);
+                }
+            }
+            i.events.push(e);
+        }
+    });
+}
+
 // ---- DeckCraft (upstream/deckcraft/apps/deckcraft/src/main.rs) -------------------------------
+
+/// Counts the displays through the suite's window. Set once, from eframe's creation context. A
+/// closure, so this file doesn't name `winit` (a Linux-only dependency of the suite).
+type DisplayCounter = Box<dyn Fn() -> usize + Send + Sync>;
+static SUITE_DISPLAYS: std::sync::OnceLock<DisplayCounter> = std::sync::OnceLock::new();
+
+/// Keeps the suite window's display counter for [`deck_display_count`].
+pub fn set_suite_window(count: DisplayCounter) {
+    let _ = SUITE_DISPLAYS.set(count);
+}
+
+/// How many displays are connected, as standalone DeckCraft counts them. Presenter View needs a
+/// second one; a host that can't tell (`None`) gets Presenter View even on one screen, where the
+/// window that ends up behind stalls the show: slides don't change and Esc doesn't end it.
+fn deck_display_count() -> Option<usize> {
+    let n = SUITE_DISPLAYS.get()?();
+    (n > 0).then_some(n)
+}
 
 impl DeckTab {
     fn new() -> DeckTab {
@@ -866,6 +941,8 @@ impl DeckTab {
         // DeckCraft tabs reading and clearing it would recover (or discard) each other's files.
         app.session.recovery_dir = None;
         app.integrated_titlebar = false;
+        // Craft Suite: Presenter View only with a second display, as in DeckCraft itself.
+        app.services.displays = Some(Box::new(deck_display_count));
         DeckTab { app }
     }
 }

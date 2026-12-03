@@ -21,6 +21,8 @@ If a check fails after a sync, port the fix to the new code. Never delete the ch
 | 10 | Lock files match `--locked` builds, and the apps and the suite share one revision of each fork pin. | checked by `scripts/preflight.sh` itself | c5360cfba7 (#26) |
 | 11 | Word's Home ▸ Font row keeps a 4-point gap between the font box and the size box. They no longer run into each other when the missing-font sign shows. | `upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs` `FONT_BOX_GAP` | word-font-gap |
 | 12 | Word's Home ▸ Font and Paragraph groups keep room above their two rows and between them, as Slides does, so the boxes above never crowd the buttons below. | `upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs` `RIBBON_TOP_GAP`, `RIBBON_ROW_GAP` | word-row-gap |
+| 13 | Slide tabs tell DeckCraft how many displays are connected (`services.displays`, as standalone DeckCraft does). Without this, Presenter View opened even on one screen, the window behind stalled the show, and slides didn't change and Esc didn't end it. | `suite/src/hosts.rs` `deck_display_count`, `suite/src/main.rs` `set_suite_window` | deck-presenter-displays |
+| 14 | Esc reaches Slide and Sheet tabs. WordCraft's craft runtime, installed on the whole window, took an Esc that no craft control had focus for as its own cancel, so a slideshow never ended on Esc. The suite holds Esc back from the runtime and hands it to the tab at the start of its `ui`. | `suite/src/hosts.rs` `hold_escapes`, `give_back_escapes` | deck-presenter-displays |
 
 ## Checking a UI fix
 
