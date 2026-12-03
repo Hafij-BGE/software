@@ -15,7 +15,12 @@ pub enum Provider {
 }
 
 impl Provider {
-    pub const ALL: [Provider; 4] = [Provider::OpenRouter, Provider::Gemini, Provider::Groq, Provider::Mistral];
+    pub const ALL: [Provider; 4] = [
+        Provider::OpenRouter,
+        Provider::Gemini,
+        Provider::Groq,
+        Provider::Mistral,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -126,11 +131,27 @@ pub struct Config {
     /// A finished Web download opens: in a suite tab when an app here opens it, else in the
     /// system's app for it.
     pub web_open_downloads: bool,
+    /// The floating Ask AI bar after a mouse selection (Ask AI, Explain, Summarize, …).
+    pub float_bar: bool,
+    /// Read aloud's Piper voice (a file stem in Inkwell PDF's voices); empty: Amy, else the first.
+    pub read_voice: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into(), web_download_dir: String::new(), web_open_downloads: true }
+        Config {
+            enabled: true,
+            private: true,
+            channels: Vec::new(),
+            rests: HashMap::new(),
+            panel_width: 380.0,
+            web: false,
+            web_site: "Gemini".into(),
+            web_download_dir: String::new(),
+            web_open_downloads: true,
+            float_bar: true,
+            read_voice: String::new(),
+        }
     }
 }
 
@@ -138,14 +159,22 @@ fn path() -> Option<std::path::PathBuf> {
     if crate::settings::no_prefs() {
         return None;
     }
-    Some(crate::settings::config_dir()?.join("craft-suite").join("ai.json"))
+    Some(
+        crate::settings::config_dir()?
+            .join("craft-suite")
+            .join("ai.json"),
+    )
 }
 
 impl Config {
     pub fn load() -> Config {
         let mut c: Config = path()
             .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice(&b).map_err(|e| log::warn!("ai.json: {e}")).ok())
+            .and_then(|b| {
+                serde_json::from_slice(&b)
+                    .map_err(|e| log::warn!("ai.json: {e}"))
+                    .ok()
+            })
             .unwrap_or_default();
         c.panel_width = c.panel_width.clamp(300.0, 900.0);
         c.forget_old_rests(now());
@@ -181,14 +210,20 @@ impl Config {
 }
 
 pub fn new_id() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     format!("{:x}{:04x}", nanos, std::process::id() & 0xffff)
 }
 
 pub const DAY: u64 = 86_400;
 
 pub fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Days since 1970-01-01 → (year, month, day) (Howard Hinnant's civil_from_days).
@@ -254,7 +289,10 @@ pub fn when(t: u64, now: u64) -> String {
         format!("{h:02}:{m:02}{zone}")
     } else {
         const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-        format!("{} {h:02}:{m:02}{zone}", DAYS[lt.div_euclid(day).rem_euclid(7) as usize])
+        format!(
+            "{} {h:02}:{m:02}{zone}",
+            DAYS[lt.div_euclid(day).rem_euclid(7) as usize]
+        )
     }
 }
 
@@ -265,9 +303,15 @@ fn local_offset() -> Option<i64> {
         if !cfg!(unix) {
             return None;
         }
-        let out = std::process::Command::new("date").arg("+%z").output().ok()?;
+        let out = std::process::Command::new("date")
+            .arg("+%z")
+            .output()
+            .ok()?;
         let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        let (h, m) = (s.get(1..3)?.parse::<i64>().ok()?, s.get(3..5)?.parse::<i64>().ok()?);
+        let (h, m) = (
+            s.get(1..3)?.parse::<i64>().ok()?,
+            s.get(3..5)?.parse::<i64>().ok()?,
+        );
         Some((h * 3600 + m * 60) * if s.starts_with('-') { -1 } else { 1 })
     })
 }
@@ -292,10 +336,16 @@ mod tests {
         let now = 20_740 * DAY + 17 * 3600;
         assert_eq!(Provider::Groq.next_daily_reset(now), 20_741 * DAY);
         // Pacific daylight time (UTC-7): midnight PDT on the 15th is 07:00 UTC.
-        assert_eq!(Provider::Gemini.next_daily_reset(now), 20_741 * DAY + 7 * 3600);
+        assert_eq!(
+            Provider::Gemini.next_daily_reset(now),
+            20_741 * DAY + 7 * 3600
+        );
         // In January (PST, UTC-8): 2026-01-10 03:00 UTC is still the 9th in California.
         let jan = days_from_civil(2026, 1, 10) as u64 * DAY + 3 * 3600;
-        assert_eq!(next_pacific_midnight(jan), days_from_civil(2026, 1, 10) as u64 * DAY + 8 * 3600);
+        assert_eq!(
+            next_pacific_midnight(jan),
+            days_from_civil(2026, 1, 10) as u64 * DAY + 8 * 3600
+        );
     }
 
     #[test]

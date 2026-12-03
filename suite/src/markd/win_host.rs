@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use wry::WebViewBuilderExtWindows;
-use wry::raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle};
+use wry::raw_window_handle::{
+    HandleError, HasWindowHandle, RawWindowHandle, Win32WindowHandle, WindowHandle,
+};
 
 use super::{Cmd, PxRect, Shared};
 
@@ -52,7 +54,9 @@ impl HasWindowHandle for Parent {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
         let hwnd = NonZeroIsize::new(self.0 as isize).ok_or(HandleError::Unavailable)?;
         // SAFETY: the suite's window outlives its tabs' views.
-        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd))) })
+        Ok(unsafe {
+            WindowHandle::borrow_raw(RawWindowHandle::Win32(Win32WindowHandle::new(hwnd)))
+        })
     }
 }
 
@@ -62,11 +66,16 @@ thread_local! {
 }
 
 fn data_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("APPDATA")).map(|d| PathBuf::from(d).join("craft-suite").join("markd"))
+    std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("APPDATA"))
+        .map(|d| PathBuf::from(d).join("craft-suite").join("markd"))
 }
 
 fn bounds(r: PxRect) -> wry::Rect {
-    wry::Rect { position: wry::dpi::PhysicalPosition::new(r.x, r.y).into(), size: wry::dpi::PhysicalSize::new(r.w, r.h).into() }
+    wry::Rect {
+        position: wry::dpi::PhysicalPosition::new(r.x, r.y).into(),
+        size: wry::dpi::PhysicalSize::new(r.w, r.h).into(),
+    }
 }
 
 fn apply(cmd: Cmd) {
@@ -94,7 +103,13 @@ fn apply(cmd: Cmd) {
         Cmd::Destroy(id) => {
             VIEWS.with(|views| views.borrow_mut().remove(&id));
         }
-        Cmd::CreateWeb { id, parent, rect, url, init } => {
+        Cmd::CreateWeb {
+            id,
+            parent,
+            rect,
+            url,
+            init,
+        } => {
             if let Err(e) = create_web(id, parent, rect, &url, init) {
                 log::warn!("web AI view: {e}");
             }
@@ -114,7 +129,9 @@ thread_local! {
 fn create_web(id: u64, parent: u64, rect: PxRect, url: &str, init: String) -> Result<(), String> {
     let webview = WEB_CONTEXT.with(|context| -> Result<wry::WebView, String> {
         let mut context = context.borrow_mut();
-        let context = context.get_or_insert_with(|| wry::WebContext::new(data_dir().map(|d| d.with_file_name("webai"))));
+        let context = context.get_or_insert_with(|| {
+            wry::WebContext::new(data_dir().map(|d| d.with_file_name("webai")))
+        });
         wry::WebViewBuilder::new_with_web_context(context)
             .with_id("webai")
             .with_initialization_script_for_main_only(init, true)
@@ -144,7 +161,10 @@ fn create_web(id: u64, parent: u64, rect: PxRect, url: &str, init: String) -> Re
 /// Web pages (the AI site, its sign-in) stay in the view; mail and other links go to the system.
 fn web_navigation(url: String) -> bool {
     let lower = url.to_ascii_lowercase();
-    if ["https://", "http://", "about:", "data:", "blob:"].iter().any(|p| lower.starts_with(p)) {
+    if ["https://", "http://", "about:", "data:", "blob:"]
+        .iter()
+        .any(|p| lower.starts_with(p))
+    {
         return true;
     }
     crate::system::open(&url);
@@ -178,7 +198,9 @@ fn create(tab: Arc<Shared>, parent: u64, rect: PxRect) -> Result<(), String> {
             })
             .with_devtools(cfg!(debug_assertions))
             .with_bounds(bounds(rect))
-            .with_asynchronous_custom_protocol("markd".into(), |view, request, responder| super::respond(view, &request, responder))
+            .with_asynchronous_custom_protocol("markd".into(), |view, request, responder| {
+                super::respond(view, &request, responder)
+            })
             .with_url("https://markd.app/index.html")
             .build_as_child(&Parent(parent))
             .map_err(|e| e.to_string())
@@ -189,10 +211,15 @@ fn create(tab: Arc<Shared>, parent: u64, rect: PxRect) -> Result<(), String> {
 
 fn allow_navigation(url: String) -> bool {
     let lower = url.to_ascii_lowercase();
-    if lower.starts_with("https://markd.app/") || lower.starts_with("about:") || lower.starts_with("data:") || lower.starts_with("blob:") {
+    if lower.starts_with("https://markd.app/")
+        || lower.starts_with("about:")
+        || lower.starts_with("data:")
+        || lower.starts_with("blob:")
+    {
         return true;
     }
-    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") {
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:")
+    {
         crate::system::open(&url);
     }
     false

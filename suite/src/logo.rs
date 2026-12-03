@@ -33,21 +33,37 @@ impl Logo {
 
     /// The logo as RGBA pixels at `size` × `size`.
     pub fn rgba(self, size: u32) -> Option<image::RgbaImage> {
-        let img = image::load_from_memory_with_format(self.png(), image::ImageFormat::Png).ok()?.to_rgba8();
-        Some(if img.width() == size { img } else { image::imageops::resize(&img, size, size, FilterType::Lanczos3) })
+        let img = image::load_from_memory_with_format(self.png(), image::ImageFormat::Png)
+            .ok()?
+            .to_rgba8();
+        Some(if img.width() == size {
+            img
+        } else {
+            image::imageops::resize(&img, size, size, FilterType::Lanczos3)
+        })
     }
 
     pub fn icon_data(self) -> egui::IconData {
         match self.rgba(128) {
-            Some(img) => egui::IconData { width: img.width(), height: img.height(), rgba: img.into_raw() },
+            Some(img) => egui::IconData {
+                width: img.width(),
+                height: img.height(),
+                rgba: img.into_raw(),
+            },
             None => egui::IconData::default(),
         }
     }
 
     /// A texture of the logo at `size` px (drawn smaller than 256 px, a plain texture would alias).
-    pub fn texture(self, ctx: &egui::Context, name: &str, size: u32) -> Option<egui::TextureHandle> {
+    pub fn texture(
+        self,
+        ctx: &egui::Context,
+        name: &str,
+        size: u32,
+    ) -> Option<egui::TextureHandle> {
         let img = self.rgba(size)?;
-        let image = egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], img.as_raw());
+        let image =
+            egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], img.as_raw());
         Some(ctx.load_texture(name, image, egui::TextureOptions::LINEAR))
     }
 }
@@ -64,7 +80,9 @@ pub fn set_desktop_icon(logo: Logo) {
     let Some(base) = std::env::var_os("XDG_DATA_HOME")
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share")))
+        .or_else(|| {
+            std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/share"))
+        })
     else {
         return;
     };

@@ -16,60 +16,123 @@ fn web_downloads(ai: &mut super::Ai, ui: &mut Ui) {
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         ui.label("Web downloads go to");
-        let shown = if ai.config.web_download_dir.trim().is_empty() { "Downloads".to_string() } else { ai.config.web_download_dir.clone() };
+        let shown = if ai.config.web_download_dir.trim().is_empty() {
+            "Downloads".to_string()
+        } else {
+            ai.config.web_download_dir.clone()
+        };
         ui.label(RichText::new(shown).strong());
         if ui.button("Change…").clicked()
-            && let Some(dir) = rfd::FileDialog::new().set_title("Folder for Web downloads").pick_folder()
+            && let Some(dir) = rfd::FileDialog::new()
+                .set_title("Folder for Web downloads")
+                .pick_folder()
         {
             ai.config.web_download_dir = dir.display().to_string();
         }
-        if !ai.config.web_download_dir.is_empty() && ui.button("Downloads").on_hover_text("Back to the Downloads folder").clicked() {
+        if !ai.config.web_download_dir.is_empty()
+            && ui
+                .button("Downloads")
+                .on_hover_text("Back to the Downloads folder")
+                .clicked()
+        {
             ai.config.web_download_dir.clear();
         }
     });
-    ui.checkbox(&mut ai.config.web_open_downloads, "Open Web downloads (documents in a new tab here)");
+    ui.checkbox(
+        &mut ai.config.web_open_downloads,
+        "Open Web downloads (documents in a new tab here)",
+    );
+}
+
+/// Read aloud's voice: one of the Piper voices Inkwell PDF installed.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn read_voice(ai: &mut super::Ai, ui: &mut Ui) {
+    let voices = super::read_aloud::voices();
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Read aloud voice");
+        if voices.is_empty() {
+            ui.label(
+                RichText::new("none: add Piper voices in Inkwell PDF (Settings › Read aloud)")
+                    .size(12.5)
+                    .weak(),
+            );
+            return;
+        }
+        let shown = if voices.contains(&ai.config.read_voice) {
+            ai.config.read_voice.clone()
+        } else {
+            "Automatic".to_string()
+        };
+        egui::ComboBox::from_id_salt("craft_suite_read_voice")
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut ai.config.read_voice, String::new(), "Automatic");
+                for v in &voices {
+                    ui.selectable_value(&mut ai.config.read_voice, v.clone(), v);
+                }
+            });
+    });
 }
 
 pub fn settings_card(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
-    crate::pages::card(ui, pal, "Ask AI", "An assistant beside your tabs, through AI providers you choose, with your own keys.", |ui| {
-        let ai = &mut app.ai;
-        let ctx = ui.ctx().clone();
-        ui.checkbox(&mut ai.config.enabled, "Turn on Ask AI").on_hover_text("Off: no Ask AI button and nothing is sent anywhere. Your channels and keys are kept.");
-        if !ai.config.enabled {
-            ui.label(RichText::new("Ask AI is off.").size(12.5).weak());
-            remove_all(ai, ui);
-            return;
-        }
-        ai.keys.ensure_started();
-        ui.checkbox(&mut ai.config.private, "New chats start Private (full text, speaker notes and data rows stay out)");
-        #[cfg(feature = "markd")]
-        web_downloads(ai, ui);
-        ui.add_space(8.0);
-        match &ai.keys.state {
-            State::Loading | State::Idle => {
-                ui.label(RichText::new("Reading your keys…").size(12.5).weak());
+    crate::pages::card(
+        ui,
+        pal,
+        "Ask AI",
+        "An assistant beside your tabs, through AI providers you choose, with your own keys.",
+        |ui| {
+            let ai = &mut app.ai;
+            let ctx = ui.ctx().clone();
+            ui.checkbox(&mut ai.config.enabled, "Turn on Ask AI").on_hover_text("Off: no Ask AI button and nothing is sent anywhere. Your channels and keys are kept.");
+            if !ai.config.enabled {
+                ui.label(RichText::new("Ask AI is off.").size(12.5).weak());
+                remove_all(ai, ui);
+                return;
             }
-            State::Failed(e) => {
-                ui.label(RichText::new(format!("Your keys couldn't be read: {e}")).size(12.5).color(Color32::from_rgb(0xd0, 0x3b, 0x2f)));
+            ai.keys.ensure_started();
+            ui.checkbox(
+                &mut ai.config.private,
+                "New chats start Private (full text, speaker notes and data rows stay out)",
+            );
+            ui.checkbox(&mut ai.config.float_bar, "Floating bar after you select text (Ask AI, Explain, Summarize, Improve, Translate)");
+            #[cfg(all(unix, not(target_os = "macos")))]
+            read_voice(ai, ui);
+            #[cfg(feature = "markd")]
+            web_downloads(ai, ui);
+            ui.add_space(8.0);
+            match &ai.keys.state {
+                State::Loading | State::Idle => {
+                    ui.label(RichText::new("Reading your keys…").size(12.5).weak());
+                }
+                State::Failed(e) => {
+                    ui.label(
+                        RichText::new(format!("Your keys couldn't be read: {e}"))
+                            .size(12.5)
+                            .color(Color32::from_rgb(0xd0, 0x3b, 0x2f)),
+                    );
+                }
+                State::Ready => {
+                    ui.label(RichText::new(format!("Keys are kept in {} — never in the settings file, the program or the repository.", ai.keys.backend.label())).size(12.5).weak());
+                }
             }
-            State::Ready => {
-                ui.label(RichText::new(format!("Keys are kept in {} — never in the settings file, the program or the repository.", ai.keys.backend.label())).size(12.5).weak());
+            if let Some(e) = &ai.keys.save_error {
+                ui.label(
+                    RichText::new(format!("A key couldn't be saved: {e}"))
+                        .size(12.5)
+                        .color(Color32::from_rgb(0xd0, 0x3b, 0x2f)),
+                );
             }
-        }
-        if let Some(e) = &ai.keys.save_error {
-            ui.label(RichText::new(format!("A key couldn't be saved: {e}")).size(12.5).color(Color32::from_rgb(0xd0, 0x3b, 0x2f)));
-        }
-        ui.add_space(10.0);
-        ui.label(RichText::new("Channels").strong());
-        ui.label(RichText::new("Tried in this order: the first one that can answer does. One that hits a limit rests until the limit resets.").size(12.5).weak());
-        ui.add_space(6.0);
+            ui.add_space(10.0);
+            ui.label(RichText::new("Channels").strong());
+            ui.label(RichText::new("Tried in this order: the first one that can answer does. One that hits a limit rests until the limit resets.").size(12.5).weak());
+            ui.add_space(6.0);
 
-        let n = ai.config.channels.len();
-        let mut remove: Option<usize> = None;
-        let mut swap: Option<(usize, usize)> = None;
-        let t = now();
-        for i in 0..n {
-            egui::Frame::NONE.stroke(Stroke::new(1.0, pal.border)).corner_radius(8).inner_margin(10).show(ui, |ui| {
+            let n = ai.config.channels.len();
+            let mut remove: Option<usize> = None;
+            let mut swap: Option<(usize, usize)> = None;
+            let t = now();
+            for i in 0..n {
+                egui::Frame::NONE.stroke(Stroke::new(1.0, pal.border)).corner_radius(8).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 let ch = ai.config.channels[i].clone();
                 let id = ch.id.clone();
@@ -199,29 +262,34 @@ pub fn settings_card(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
                     ui.label(RichText::new(format!("Find models: {e}")).size(12.5).color(Color32::from_rgb(0xd0, 0x3b, 0x2f)));
                 }
             });
-            ui.add_space(6.0);
-        }
-        if let Some((a, b)) = swap {
-            ai.config.channels.swap(a, b);
-        }
-        if let Some(i) = remove {
-            let ch = ai.config.channels.remove(i);
-            ai.keys.remove(&ch.id);
-            ai.config.rests.remove(&ch.id);
-            ai.key_edit.remove(&ch.id);
-        }
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Add a channel:");
-            for p in Provider::ALL {
-                if ui.button(p.label()).clicked() {
-                    let id = new_id();
-                    ai.config.channels.push(Channel { id: id.clone(), provider: p, model: p.default_model().into(), on: true });
-                    ai.key_edit.insert(id, String::new());
-                }
+                ui.add_space(6.0);
             }
-        });
-        ui.add_space(10.0);
-        ui.label(
+            if let Some((a, b)) = swap {
+                ai.config.channels.swap(a, b);
+            }
+            if let Some(i) = remove {
+                let ch = ai.config.channels.remove(i);
+                ai.keys.remove(&ch.id);
+                ai.config.rests.remove(&ch.id);
+                ai.key_edit.remove(&ch.id);
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Add a channel:");
+                for p in Provider::ALL {
+                    if ui.button(p.label()).clicked() {
+                        let id = new_id();
+                        ai.config.channels.push(Channel {
+                            id: id.clone(),
+                            provider: p,
+                            model: p.default_model().into(),
+                            on: true,
+                        });
+                        ai.key_edit.insert(id, String::new());
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            ui.label(
             RichText::new(
                 "Good to know: free models are weaker than paid ones. Free plans may use what you send to improve their models \
                  (Google's and Mistral's free tiers say so; OpenRouter's free models depend on the provider behind them), so keep Private on \
@@ -230,23 +298,33 @@ pub fn settings_card(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
             .size(12.5)
             .weak(),
         );
-        ui.add_space(8.0);
-        remove_all(ai, ui);
-    });
+            ui.add_space(8.0);
+            remove_all(ai, ui);
+        },
+    );
 }
 
 fn remove_all(ai: &mut super::Ai, ui: &mut Ui) {
     ui.horizontal_wrapped(|ui| {
         if ai.confirm_remove {
-            ui.label(RichText::new("Delete every key, channel and chat, and turn Ask AI off?").strong());
-            if ui.button(RichText::new("Delete all").color(Color32::from_rgb(0xd0, 0x3b, 0x2f))).clicked() {
+            ui.label(
+                RichText::new("Delete every key, channel and chat, and turn Ask AI off?").strong(),
+            );
+            if ui
+                .button(RichText::new("Delete all").color(Color32::from_rgb(0xd0, 0x3b, 0x2f)))
+                .clicked()
+            {
                 ai.remove_all();
                 ai.confirm_remove = false;
             }
             if ui.button("Cancel").clicked() {
                 ai.confirm_remove = false;
             }
-        } else if ui.button("Remove all AI data…").on_hover_text("Deletes your keys (from the keyring too), channels and chats").clicked() {
+        } else if ui
+            .button("Remove all AI data…")
+            .on_hover_text("Deletes your keys (from the keyring too), channels and chats")
+            .clicked()
+        {
             ai.confirm_remove = true;
         }
     });

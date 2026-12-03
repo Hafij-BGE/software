@@ -26,7 +26,11 @@ const VIEW: u64 = u64::MAX - 7;
 const MAX_SEND: usize = 60_000;
 
 pub fn site_url(name: &str) -> &'static str {
-    SITES.iter().find(|(n, _)| *n == name).unwrap_or(&SITES[0]).1
+    SITES
+        .iter()
+        .find(|(n, _)| *n == name)
+        .unwrap_or(&SITES[0])
+        .1
 }
 
 #[derive(Default)]
@@ -61,7 +65,13 @@ impl WebAi {
                         let pending = serde_json::json!({ "text": text, "origin": origin_of(url), "id": format!("{:x}", now_id()) });
                         init = format!("window.__craftAiPending = {pending};\n{init}");
                     }
-                    markd::send(Cmd::CreateWeb { id: VIEW, parent, rect: px, url: url.to_string(), init });
+                    markd::send(Cmd::CreateWeb {
+                        id: VIEW,
+                        parent,
+                        rect: px,
+                        url: url.to_string(),
+                        init,
+                    });
                     self.created = true;
                     self.rect_sent = Some(px);
                     self.visible_sent = true;
@@ -88,7 +98,10 @@ impl WebAi {
         ctx.copy_text(text.clone());
         if self.created {
             let js = serde_json::Value::from(text.as_str());
-            markd::send(Cmd::Eval(VIEW, format!("window.__craftAi && window.__craftAi.insertSoon({js})")));
+            markd::send(Cmd::Eval(
+                VIEW,
+                format!("window.__craftAi && window.__craftAi.insertSoon({js})"),
+            ));
         } else {
             self.pending = Some(text);
         }
@@ -118,7 +131,10 @@ impl WebAi {
             }
         }
         // A click on the window (egui gets no clicks inside the view) takes the keyboard back.
-        if visible && ctx.input(|i| i.pointer.any_pressed()) && (markd::WEB_FOCUSED.swap(false, Ordering::Relaxed) || cfg!(windows)) {
+        if visible
+            && ctx.input(|i| i.pointer.any_pressed())
+            && (markd::WEB_FOCUSED.swap(false, Ordering::Relaxed) || cfg!(windows))
+        {
             markd::send(Cmd::Unfocus(VIEW));
         }
     }
@@ -132,5 +148,7 @@ fn origin_of(url: &str) -> String {
 }
 
 fn now_id() -> u128 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos())
 }

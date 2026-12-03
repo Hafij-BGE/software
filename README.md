@@ -234,6 +234,9 @@ and the AI sees only that tab.
   list of editing commands: nothing that opens, saves, prints or deletes files. Works in Word,
   Slide, Spreadsheet and Markd tabs.
 - **F1** opens and closes the Ask AI panel. **Shift+F1** puts the selected text into it (the chat box, or the Web site's prompt box), ready for your question.
+  **Ctrl+Shift+U** (or the 🔊 button beside Ask AI) reads the selection aloud with the Piper voices
+  Inkwell PDF installs. Selecting text with the mouse shows a small floating bar: Ask AI, Explain,
+  Summarize, Improve, Translate, Read aloud (Settings › Ask AI turns it off).
 - **Web (no key):** the panel's **Chat / Web** switch. Web shows Gemini, ChatGPT, Claude, Copilot,
   Perplexity, DeepSeek, Grok or Le Chat in the panel, signed in with your own account. **Send
   document** and **Send selection** put the tab's text (or the selected cells) into the site's

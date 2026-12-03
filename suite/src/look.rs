@@ -27,7 +27,10 @@ pub struct Look {
 impl Look {
     /// The context's current look. Call during a pass (the fonts exist from the first pass on).
     pub fn capture(ctx: &egui::Context) -> Look {
-        Look { options: ctx.options(|o| o.clone()), fonts: ctx.fonts(|f| f.definitions().clone()) }
+        Look {
+            options: ctx.options(|o| o.clone()),
+            fonts: ctx.fonts(|f| f.definitions().clone()),
+        }
     }
 
     pub fn fonts(&self) -> &FontDefinitions {
@@ -70,11 +73,15 @@ impl Look {
 pub fn merged(primary: &FontDefinitions, union: &FontDefinitions) -> FontDefinitions {
     let mut out = primary.clone();
     for (name, data) in &union.font_data {
-        out.font_data.entry(name.clone()).or_insert_with(|| data.clone());
+        out.font_data
+            .entry(name.clone())
+            .or_insert_with(|| data.clone());
     }
     for (family, faces) in &union.families {
         if matches!(family, egui::FontFamily::Name(_)) {
-            out.families.entry(family.clone()).or_insert_with(|| faces.clone());
+            out.families
+                .entry(family.clone())
+                .or_insert_with(|| faces.clone());
         }
     }
     out
@@ -105,7 +112,10 @@ const PLAIN: [&str; 1] = ["ui"];
 const BOLD: [&str; 1] = ["ui-bold"];
 
 fn names(face: &Face) -> (String, String) {
-    (format!("{SUITE_UI}:{}", face.key), format!("{SUITE_UI_BOLD}:{}", face.key))
+    (
+        format!("{SUITE_UI}:{}", face.key),
+        format!("{SUITE_UI_BOLD}:{}", face.key),
+    )
 }
 
 fn is_suite_name(name: &str) -> bool {
@@ -114,10 +124,16 @@ fn is_suite_name(name: &str) -> bool {
 
 /// Whether `defs` draw the interface in `face` (or, for `None`, in the app's own font).
 pub fn has_suite_font(defs: &FontDefinitions, face: Option<&Face>) -> bool {
-    let first = defs.families.get(&FontFamily::Proportional).and_then(|chain| chain.first());
+    let first = defs
+        .families
+        .get(&FontFamily::Proportional)
+        .and_then(|chain| chain.first());
     match face {
         Some(face) => first.is_some_and(|name| *name == names(face).0),
-        None => defs.families.values().all(|chain| !chain.iter().any(|n| is_suite_name(n))),
+        None => defs
+            .families
+            .values()
+            .all(|chain| !chain.iter().any(|n| is_suite_name(n))),
     }
 }
 

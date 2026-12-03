@@ -82,7 +82,11 @@ pub struct PxRect {
 /// What the web view's thread is asked to do.
 pub enum Cmd {
     /// A new view for `tab`, a child of the native window `parent` (an X11 window, an HWND).
-    Create { tab: Arc<Shared>, parent: u64, rect: PxRect },
+    Create {
+        tab: Arc<Shared>,
+        parent: u64,
+        rect: PxRect,
+    },
     Bounds(u64, PxRect),
     Visible(u64, bool),
     /// Give the view the keyboard, or give it back to the window.
@@ -92,20 +96,29 @@ pub enum Cmd {
     Destroy(u64),
     /// The Ask AI panel's Web view: an AI website (`url`) with the user's own sign-in, and
     /// `init` (the prompt-box helper) run in every page it loads.
-    CreateWeb { id: u64, parent: u64, rect: PxRect, url: String, init: String },
+    CreateWeb {
+        id: u64,
+        parent: u64,
+        rect: PxRect,
+        url: String,
+        init: String,
+    },
     /// Open `url` in a view.
     Load(u64, String),
 }
 
 /// The Ask AI Web view was clicked and has the keyboard (set on the views' thread).
-pub(crate) static WEB_FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub(crate) static WEB_FOCUSED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// Files the Ask AI Web view finished downloading: (the file, saved). Set on the views' thread,
 /// shown as a message by the app.
-pub(crate) static WEB_DOWNLOADS: std::sync::Mutex<Vec<(String, bool)>> = std::sync::Mutex::new(Vec::new());
+pub(crate) static WEB_DOWNLOADS: std::sync::Mutex<Vec<(String, bool)>> =
+    std::sync::Mutex::new(Vec::new());
 
 /// Where the Web view saves downloads (Settings › Ask AI); `None`: the system's Downloads folder.
-pub(crate) static WEB_DOWNLOAD_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+pub(crate) static WEB_DOWNLOAD_DIR: std::sync::Mutex<Option<std::path::PathBuf>> =
+    std::sync::Mutex::new(None);
 
 /// A Web view download starts (views' thread): `path` (the Downloads folder and the site's file
 /// name) moves to the chosen folder, never over an existing file.
@@ -113,13 +126,21 @@ pub(crate) fn web_download_path(path: &mut std::path::PathBuf) -> bool {
     let mut dir = WEB_DOWNLOAD_DIR.lock().ok().and_then(|d| d.clone());
     // Without a Downloads folder set up (no XDG user dirs) wry picks the working folder: ~/Downloads instead.
     if dir.is_none() && std::env::current_dir().is_ok_and(|c| path.parent() == Some(c.as_path())) {
-        dir = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(|h| std::path::PathBuf::from(h).join("Downloads"));
+        dir = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(|h| std::path::PathBuf::from(h).join("Downloads"));
     }
     if let (Some(dir), Some(name)) = (dir, path.file_name().map(|n| n.to_owned())) {
         let _ = std::fs::create_dir_all(&dir);
         let name = std::path::Path::new(&name);
-        let stem = name.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-        let ext = name.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+        let stem = name
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let ext = name
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
         let mut p = dir.join(name);
         let mut n = 1;
         while p.exists() {
@@ -148,7 +169,9 @@ pub(crate) fn parent_of(frame: &eframe::Frame) -> Result<u64, String> {
 /// The tabs' shared states by id, for the page server and the bridge.
 fn tabs() -> MutexGuard<'static, HashMap<u64, Arc<Shared>>> {
     static TABS: OnceLock<Mutex<HashMap<u64, Arc<Shared>>>> = OnceLock::new();
-    TABS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
+    TABS.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 fn tab_by_view_id(view: &str) -> Option<Arc<Shared>> {
@@ -176,7 +199,13 @@ pub(crate) fn send(cmd: Cmd) {
 /// Runs `name` in the page (`window.__markdNative.event`); its answer comes back as an
 /// `eventResult` message.
 fn event(id: u64, name: &str, payload: serde_json::Value) {
-    send(Cmd::Eval(id, format!("window.__craftSuiteEvent({}, {payload})", serde_json::Value::from(name))));
+    send(Cmd::Eval(
+        id,
+        format!(
+            "window.__craftSuiteEvent({}, {payload})",
+            serde_json::Value::from(name)
+        ),
+    ));
 }
 
 // ---- the page's files -----------------------------------------------------------------------
@@ -190,20 +219,31 @@ pub fn web_dir() -> Option<&'static Path> {
         if let Some(d) = std::env::var_os("CRAFT_SUITE_MARKD_WEB") {
             candidates.push(PathBuf::from(d));
         }
-        if let Some(exe_dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        if let Some(exe_dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+        {
             candidates.push(exe_dir.join("markd"));
             candidates.push(exe_dir.join("../share/craft-suite/markd"));
             candidates.push(exe_dir.join("../lib/craft-suite/markd"));
         }
         candidates.push(PathBuf::from("/usr/share/craft-suite/markd"));
         candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../build/markd/www"));
-        candidates.into_iter().find(|d| d.join("index.html").is_file()).and_then(|d| d.canonicalize().ok())
+        candidates
+            .into_iter()
+            .find(|d| d.join("index.html").is_file())
+            .and_then(|d| d.canonicalize().ok())
     })
     .as_deref()
 }
 
 fn mime_of(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
         Some("html" | "htm") => "text/html; charset=utf-8",
         Some("js" | "mjs") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
@@ -283,14 +323,21 @@ fn web_file(root: &Path, relative: &str) -> Option<(PathBuf, Vec<u8>)> {
     }
     let gz = inside(root.join(format!("{relative}.gz")))?;
     let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(&gz).ok()?).take(SERVE_LIMIT).read_to_end(&mut bytes).ok()?;
+    flate2::read::GzDecoder::new(std::fs::File::open(&gz).ok()?)
+        .take(SERVE_LIMIT)
+        .read_to_end(&mut bytes)
+        .ok()?;
     Some((gz.with_extension(""), bytes))
 }
 
 /// The picture `relative` beside a document in `folder`: a path down from the folder (no `..`,
 /// no absolute path, no link out of it) to a picture or media file.
 fn doc_file(folder: &Path, relative: &str) -> Option<PathBuf> {
-    if relative.is_empty() || Path::new(relative).components().any(|c| !matches!(c, Component::Normal(_))) {
+    if relative.is_empty()
+        || Path::new(relative)
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+    {
         return None;
     }
     let folder = folder.canonicalize().ok()?;
@@ -302,22 +349,50 @@ fn doc_file(folder: &Path, relative: &str) -> Option<PathBuf> {
 fn serve(view: &str, uri: &str) -> (u16, &'static str, Vec<u8>) {
     let not_found = (404, "text/plain", b"not found".to_vec());
     // markd://app/<path> (Linux) or https://markd.app/<path> (Windows).
-    let path = uri.split_once("://").map(|(_, rest)| rest).and_then(|rest| rest.split_once('/')).map(|(_, p)| p).unwrap_or("");
+    let path = uri
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .and_then(|rest| rest.split_once('/'))
+        .map(|(_, p)| p)
+        .unwrap_or("");
     let path = path.split(['?', '#']).next().unwrap_or("");
     let path = percent_decode(path);
     if let Some(rest) = path.strip_prefix("doc/") {
-        let Some(tab) = tab_by_view_id(view) else { return not_found };
-        let Some(folder) = tab.lock().path.as_ref().and_then(|p| p.parent().map(Path::to_path_buf)) else { return not_found };
+        let Some(tab) = tab_by_view_id(view) else {
+            return not_found;
+        };
+        let Some(folder) = tab
+            .lock()
+            .path
+            .as_ref()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+        else {
+            return not_found;
+        };
         // `<cache-buster>/<path>`: the page picks the first part to reload changed pictures.
-        let Some((_, relative)) = rest.split_once('/') else { return not_found };
-        let Some(file) = doc_file(&folder, relative) else { return (403, "text/plain", b"not a picture beside the document".to_vec()) };
+        let Some((_, relative)) = rest.split_once('/') else {
+            return not_found;
+        };
+        let Some(file) = doc_file(&folder, relative) else {
+            return (
+                403,
+                "text/plain",
+                b"not a picture beside the document".to_vec(),
+            );
+        };
         return match read_limited(&file) {
             Some(bytes) => (200, mime_of(&file), bytes),
             None => not_found,
         };
     }
-    let Some(root) = web_dir() else { return not_found };
-    let relative = if path.is_empty() { "index.html" } else { path.as_str() };
+    let Some(root) = web_dir() else {
+        return not_found;
+    };
+    let relative = if path.is_empty() {
+        "index.html"
+    } else {
+        path.as_str()
+    };
     match web_file(root, relative) {
         Some((file, bytes)) => (200, mime_of(&file), bytes),
         None => not_found,
@@ -326,11 +401,17 @@ fn serve(view: &str, uri: &str) -> (u16, &'static str, Vec<u8>) {
 
 /// Answers a request of the page's on a thread of its own, so reading and unpacking files doesn't
 /// hold up the window (the responder hands the answer back to the web view's thread).
-pub(super) fn respond(view: &str, request: &wry::http::Request<Vec<u8>>, responder: wry::RequestAsyncResponder) {
+pub(super) fn respond(
+    view: &str,
+    request: &wry::http::Request<Vec<u8>>,
+    responder: wry::RequestAsyncResponder,
+) {
     let (view, uri) = (view.to_string(), request.uri().to_string());
     std::thread::spawn(move || {
         let (status, mime, body) = serve(&view, &uri);
-        let mut response = wry::http::Response::builder().status(status).header(wry::http::header::CONTENT_TYPE, mime);
+        let mut response = wry::http::Response::builder()
+            .status(status)
+            .header(wry::http::header::CONTENT_TYPE, mime);
         if mime.starts_with("text/html") {
             response = response.header("Content-Security-Policy", CSP);
         }
@@ -349,7 +430,10 @@ fn host_js(tab: &Shared) -> String {
 /// A secret no page can guess: the std hasher's random keys, the time and the tab.
 fn new_token(id: u64) -> String {
     use std::hash::{BuildHasher, Hasher};
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     (0..4u64)
         .map(|i| {
             let mut h = std::collections::hash_map::RandomState::new().build_hasher();
@@ -362,19 +446,36 @@ fn new_token(id: u64) -> String {
 
 /// Handles a message from the page: a bridge call, or one of the suite's own.
 fn on_message(tab: &Arc<Shared>, text: &str) {
-    let Ok(envelope) = serde_json::from_str::<serde_json::Value>(text) else { return };
+    let Ok(envelope) = serde_json::from_str::<serde_json::Value>(text) else {
+        return;
+    };
     if envelope.get("t").and_then(|v| v.as_str()) != Some(tab.token.as_str()) {
-        log::warn!("tab {}: a message without the page's secret, ignored", tab.id);
+        log::warn!(
+            "tab {}: a message without the page's secret, ignored",
+            tab.id
+        );
         return;
     }
-    let Some(text) = envelope.get("m").and_then(|v| v.as_str()) else { return };
-    log::debug!("tab {}: {}", tab.id, text.chars().take(200).collect::<String>());
-    let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else { return };
+    let Some(text) = envelope.get("m").and_then(|v| v.as_str()) else {
+        return;
+    };
+    log::debug!(
+        "tab {}: {}",
+        tab.id,
+        text.chars().take(200).collect::<String>()
+    );
+    let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
+        return;
+    };
     if let Some(kind) = msg.get("suite").and_then(|v| v.as_str()) {
         let mut s = tab.lock();
         match kind {
             "state" => {
-                s.name = msg.get("name").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                s.name = msg
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or_default()
+                    .to_string();
                 s.dirty = msg.get("dirty").and_then(|v| v.as_bool()).unwrap_or(false);
                 s.ready = true;
             }
@@ -385,15 +486,27 @@ fn on_message(tab: &Arc<Shared>, text: &str) {
             }
             "focus" => s.focused = true,
             "eventResult" => match msg.get("name").and_then(|v| v.as_str()) {
-                Some("close") => s.close = Some(msg.get("result").and_then(|v| v.as_bool()).unwrap_or(false)),
+                Some("close") => {
+                    s.close = Some(msg.get("result").and_then(|v| v.as_bool()).unwrap_or(false))
+                }
                 Some("snapshot") => {
                     let result = msg.get("result");
-                    let field = |k: &str| result.and_then(|r| r.get(k)).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+                    let field = |k: &str| {
+                        result
+                            .and_then(|r| r.get(k))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or_default()
+                            .to_string()
+                    };
                     s.markdown = field("markdown");
                     s.selection = field("selection");
                 }
                 Some("edit") => {
-                    if let Some(error) = msg.get("result").and_then(|r| r.get("error")).and_then(|v| v.as_str()) {
+                    if let Some(error) = msg
+                        .get("result")
+                        .and_then(|r| r.get("error"))
+                        .and_then(|v| v.as_str())
+                    {
                         log::warn!("tab {}: Ask AI's edit: {error}", tab.id);
                     }
                 }
@@ -405,7 +518,12 @@ fn on_message(tab: &Arc<Shared>, text: &str) {
         repaint();
         return;
     }
-    let (Some(call), Some(method)) = (msg.get("id").and_then(|v| v.as_str()), msg.get("method").and_then(|v| v.as_str())) else { return };
+    let (Some(call), Some(method)) = (
+        msg.get("id").and_then(|v| v.as_str()),
+        msg.get("method").and_then(|v| v.as_str()),
+    ) else {
+        return;
+    };
     let (call, method) = (call.to_string(), method.to_string());
     let args = msg.get("args").cloned().unwrap_or(serde_json::Value::Null);
     let tab = tab.clone();
@@ -416,7 +534,10 @@ fn on_message(tab: &Arc<Shared>, text: &str) {
             Err(error) => serde_json::json!({ "id": call, "ok": false, "error": error }),
         };
         let text = serde_json::Value::from(reply.to_string());
-        send(Cmd::Eval(tab.id, format!("window.__craftSuiteReply({text})")));
+        send(Cmd::Eval(
+            tab.id,
+            format!("window.__craftSuiteReply({text})"),
+        ));
         repaint();
     });
 }
@@ -449,7 +570,10 @@ impl MarkTab {
             id,
             token: new_token(id),
             state: Mutex::new(State {
-                name: launch.and_then(|p| Path::new(p).file_name()).map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled.md".into()),
+                name: launch
+                    .and_then(|p| Path::new(p).file_name())
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Untitled.md".into()),
                 path: launch.map(PathBuf::from),
                 launch: launch.map(PathBuf::from),
                 granted: launch.map(PathBuf::from).into_iter().collect(),
@@ -458,11 +582,23 @@ impl MarkTab {
         });
         tabs().insert(id, shared.clone());
         let error = if web_dir().is_none() {
-            Some("Markd's files aren't installed (build them with packaging/build-markd-web.sh).".to_string())
+            Some(
+                "Markd's files aren't installed (build them with packaging/build-markd-web.sh)."
+                    .to_string(),
+            )
         } else {
             host::available().err()
         };
-        MarkTab { shared, created: false, error, rect_sent: None, visible_sent: false, area: None, closing: false, theme_sent: None }
+        MarkTab {
+            shared,
+            created: false,
+            error,
+            rect_sent: None,
+            visible_sent: false,
+            area: None,
+            closing: false,
+            theme_sent: None,
+        }
     }
 
     pub fn title(&self) -> String {
@@ -474,7 +610,11 @@ impl MarkTab {
     }
 
     pub fn path(&self) -> Option<String> {
-        self.shared.lock().path.as_ref().map(|p| p.to_string_lossy().to_string())
+        self.shared
+            .lock()
+            .path
+            .as_ref()
+            .map(|p| p.to_string_lossy().to_string())
     }
 
     /// Nothing typed and no file: a file opened next may take its place.
@@ -526,11 +666,19 @@ impl MarkTab {
     }
 
     /// Suite shortcuts pressed in the page, as the suite's actions.
-    pub fn take_actions(&mut self, settings: &crate::settings::Settings, active: u64, out: &mut Vec<Action>) {
+    pub fn take_actions(
+        &mut self,
+        settings: &crate::settings::Settings,
+        active: u64,
+        out: &mut Vec<Action>,
+    ) {
         let keys = std::mem::take(&mut self.shared.lock().keys);
         for k in keys {
             let action = match k.as_str() {
-                "new" if settings.ctrl_n_new_tab => Action::New { kind: Kind::Mark, replace_page: false },
+                "new" if settings.ctrl_n_new_tab => Action::New {
+                    kind: Kind::Mark,
+                    replace_page: false,
+                },
                 _ if !settings.shortcuts => continue,
                 "next" => Action::Cycle(1),
                 "prev" => Action::Cycle(-1),
@@ -563,7 +711,11 @@ impl MarkTab {
             match host::parent_of(frame) {
                 Ok(parent) => {
                     let px = to_px(rect, ui.ctx().pixels_per_point());
-                    send(Cmd::Create { tab: self.shared.clone(), parent, rect: px });
+                    send(Cmd::Create {
+                        tab: self.shared.clone(),
+                        parent,
+                        rect: px,
+                    });
                     self.created = true;
                     self.rect_sent = Some(px);
                     self.visible_sent = true;
@@ -618,7 +770,11 @@ impl MarkTab {
 
     /// Ask AI reads the document and makes the edits it may (`ai::context::allowed`).
     #[cfg(feature = "ai")]
-    pub fn command(&mut self, id: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    pub fn command(
+        &mut self,
+        id: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         match id {
             "document.text" => Ok(serde_json::json!({ "text": self.shared.lock().markdown })),
             "document.selection" => Ok(serde_json::json!({ "text": self.shared.lock().selection })),
@@ -626,7 +782,11 @@ impl MarkTab {
                 if !self.created {
                     return Err("Markd isn't open yet".into());
                 }
-                event(self.shared.id, "edit", serde_json::json!({ "command": id, "params": params }));
+                event(
+                    self.shared.id,
+                    "edit",
+                    serde_json::json!({ "command": id, "params": params }),
+                );
                 Ok(serde_json::Value::Null)
             }
             _ => Err(format!("Markd doesn't take the command {id}")),
@@ -636,7 +796,11 @@ impl MarkTab {
     /// Uses `theme` ("system", "word" or "word-dark"), once the page is ready for it.
     pub fn set_theme(&mut self, theme: &'static str) {
         if self.theme_sent != Some(theme) && self.created && self.shared.lock().ready {
-            event(self.shared.id, "theme", serde_json::json!({ "theme": theme }));
+            event(
+                self.shared.id,
+                "theme",
+                serde_json::json!({ "theme": theme }),
+            );
             self.theme_sent = Some(theme);
         }
     }
@@ -669,8 +833,10 @@ pub(crate) fn covered(ctx: &egui::Context, area: egui::Rect) -> bool {
     let toast = egui::Id::new("craft_suite_toast");
     ctx.memory(|m| {
         m.areas().visible_layer_ids().into_iter().any(|layer| {
-            matches!(layer.order, egui::Order::Middle | egui::Order::Foreground | egui::Order::Debug)
-                && layer.id != toast
+            matches!(
+                layer.order,
+                egui::Order::Middle | egui::Order::Foreground | egui::Order::Debug
+            ) && layer.id != toast
                 && m.area_rect(layer.id).is_some_and(|r| r.intersects(area))
         })
     })
@@ -678,7 +844,13 @@ pub(crate) fn covered(ctx: &egui::Context, area: egui::Rect) -> bool {
 
 /// After each frame: places the views of `tabs` (the active one shown, the rest hidden) and
 /// runs what needs the window's own thread (Windows).
-pub fn sync<'a>(ctx: &egui::Context, frame: &eframe::Frame, active: Option<u64>, tabs: impl Iterator<Item = (u64, &'a mut MarkTab)>, skip: bool) {
+pub fn sync<'a>(
+    ctx: &egui::Context,
+    frame: &eframe::Frame,
+    active: Option<u64>,
+    tabs: impl Iterator<Item = (u64, &'a mut MarkTab)>,
+    skip: bool,
+) {
     for (id, tab) in tabs {
         tab.sync(ctx, !skip && Some(id) == active);
     }
@@ -703,9 +875,14 @@ mod tests {
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink("/usr/share/pixmaps", dir.join("out")).unwrap();
-            let outside = std::fs::read_dir("/usr/share/pixmaps").ok().and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.file_name())));
+            let outside = std::fs::read_dir("/usr/share/pixmaps")
+                .ok()
+                .and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.file_name())));
             if let Some(name) = outside {
-                assert!(doc_file(&dir, &format!("out/{}", name.to_string_lossy())).is_none(), "through a link");
+                assert!(
+                    doc_file(&dir, &format!("out/{}", name.to_string_lossy())).is_none(),
+                    "through a link"
+                );
             }
         }
         let _ = std::fs::remove_dir_all(&dir);

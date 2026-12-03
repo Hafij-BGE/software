@@ -31,7 +31,10 @@ pub struct WordTab {
     /// The height of WordCraft's top row (craft's title bar token), read as it draws.
     title_h: f32,
     /// WordCraft's size overrides and the same with the suite's top-row height, made once.
-    sizes: Option<(std::sync::Arc<craft::theme::AppSizes>, std::sync::Arc<craft::theme::AppSizes>)>,
+    sizes: Option<(
+        std::sync::Arc<craft::theme::AppSizes>,
+        std::sync::Arc<craft::theme::AppSizes>,
+    )>,
 }
 
 pub struct DeckTab {
@@ -78,13 +81,19 @@ impl Doc {
 
     /// The app for `path`'s type, with `path` open in it.
     pub fn open(path: &str, ctx: &egui::Context) -> Result<Doc, String> {
-        let kind = Kind::for_path(path).ok_or_else(|| format!("no app in the suite opens {path}"))?;
+        let kind =
+            Kind::for_path(path).ok_or_else(|| format!("no app in the suite opens {path}"))?;
         let mut doc = match kind {
             Kind::Word => Doc::Word(Box::new(WordTab::new(ctx))),
             Kind::Deck => Doc::Deck(Box::new(DeckTab::new())),
             Kind::Grid => Doc::Grid(Box::new(GridTab::new())),
             #[cfg(feature = "markd")]
-            Kind::Mark => return Ok(Doc::Mark(Box::new(crate::markd::MarkTab::new(ctx, Some(path))))),
+            Kind::Mark => {
+                return Ok(Doc::Mark(Box::new(crate::markd::MarkTab::new(
+                    ctx,
+                    Some(path),
+                ))));
+            }
             _ => unreachable_kind()?,
         };
         doc.open_here(path)?;
@@ -117,21 +126,45 @@ impl Doc {
     pub fn missing_fonts(&mut self) -> Option<(String, Vec<MissingFont>)> {
         match self {
             Doc::Word(t) => {
-                let key = format!("word:{}:{}", t.app.session.document_id(), t.app.session.path.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default());
+                let key = format!(
+                    "word:{}:{}",
+                    t.app.session.document_id(),
+                    t.app
+                        .session
+                        .path
+                        .as_ref()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                );
                 // A new document is in WordCraft's own default fonts (Word's Aptos): nothing to tell.
                 let new = t.app.session.path.is_none();
                 // Fonts whose substitute measures the same (Carlito for Calibri) move no line: left out.
                 let list = wordcraft_engine::cmd::font::session_missing_fonts(&mut t.app.session)
                     .into_iter()
                     .filter(|m| !m.metric_compatible)
-                    .filter(|m| !(new && ["Aptos", "Aptos Display"].iter().any(|d| m.font.eq_ignore_ascii_case(d))))
-                    .map(|m| MissingFont { shown_with: m.shown_as.first().cloned(), name: m.font })
+                    .filter(|m| {
+                        !(new
+                            && ["Aptos", "Aptos Display"]
+                                .iter()
+                                .any(|d| m.font.eq_ignore_ascii_case(d)))
+                    })
+                    .map(|m| MissingFont {
+                        shown_with: m.shown_as.first().cloned(),
+                        name: m.font,
+                    })
                     .collect();
                 Some((key, list))
             }
             Doc::Deck(t) => {
                 let d = t.app.session.active()?;
-                let list = d.missing_fonts.iter().map(|n| MissingFont { name: n.clone(), shown_with: None }).collect();
+                let list = d
+                    .missing_fonts
+                    .iter()
+                    .map(|n| MissingFont {
+                        name: n.clone(),
+                        shown_with: None,
+                    })
+                    .collect();
                 Some((format!("deck:{}", d.uid), list))
             }
             Doc::Grid(t) => {
@@ -143,7 +176,10 @@ impl Doc {
                 let list = gridcraft_ui_egui::fonts::missing_among(&t.app.used_fonts())
                     .into_iter()
                     .filter(|n| !(new && n.eq_ignore_ascii_case("Calibri")))
-                    .map(|n| MissingFont { name: n, shown_with: None })
+                    .map(|n| MissingFont {
+                        name: n,
+                        shown_with: None,
+                    })
                     .collect();
                 Some((format!("grid:{uid}"), list))
             }
@@ -175,7 +211,11 @@ impl Doc {
         match self {
             Doc::Word(_) => wordcraft_fonts::FontDb::global().has_family(family),
             Doc::Deck(_) => deckcraft_fonts::FontDb::global().has_family(family),
-            Doc::Grid(_) => !gridcraft_ui_egui::fonts::faces_of(family).is_empty() || gridcraft_ui_egui::fonts::missing_among(&[family.to_string()]).is_empty() && gridcraft_ui_egui::fonts::scan_done(),
+            Doc::Grid(_) => {
+                !gridcraft_ui_egui::fonts::faces_of(family).is_empty()
+                    || gridcraft_ui_egui::fonts::missing_among(&[family.to_string()]).is_empty()
+                        && gridcraft_ui_egui::fonts::scan_done()
+            }
             #[cfg(feature = "markd")]
             Doc::Mark(_) => true,
         }
@@ -203,7 +243,12 @@ impl Doc {
                 // saves .json documents), so the names are changed there.
                 let s = &mut t.app.session;
                 let mut v = serde_json::to_value(&s.doc).map_err(|e| e.to_string())?;
-                let n = replace_font_names(&mut v, from, to, &["font", "fontCs", "fontEa", "majorFont", "minorFont"]);
+                let n = replace_font_names(
+                    &mut v,
+                    from,
+                    to,
+                    &["font", "fontCs", "fontEa", "majorFont", "minorFont"],
+                );
                 if n == 0 {
                     return Ok(0);
                 }
@@ -214,9 +259,18 @@ impl Doc {
                 s.touch();
                 Ok(n)
             }
-            Doc::Deck(t) => t.app.run("font.replace", json!({ "from": from, "to": to })).map(|r| r.get("replaced").and_then(serde_json::Value::as_u64).unwrap_or(1) as usize),
+            Doc::Deck(t) => t
+                .app
+                .run("font.replace", json!({ "from": from, "to": to }))
+                .map(|r| {
+                    r.get("replaced")
+                        .and_then(serde_json::Value::as_u64)
+                        .unwrap_or(1) as usize
+                }),
             Doc::Grid(t) => {
-                let Some(d) = t.app.session.active_mut() else { return Ok(0) };
+                let Some(d) = t.app.session.active_mut() else {
+                    return Ok(0);
+                };
                 let before = (d.wb.clone(), d.selection.clone());
                 let wb = std::sync::Arc::make_mut(&mut d.wb);
                 let same = |n: &str| n.trim().eq_ignore_ascii_case(from.trim());
@@ -242,7 +296,11 @@ impl Doc {
                     }
                 }
                 for sheet in &mut wb.sheets {
-                    if sheet.shapes.iter().any(|s| s.format.font.as_deref().is_some_and(same)) {
+                    if sheet
+                        .shapes
+                        .iter()
+                        .any(|s| s.format.font.as_deref().is_some_and(same))
+                    {
                         for shape in &mut std::sync::Arc::make_mut(sheet).shapes {
                             if shape.format.font.as_deref().is_some_and(same) {
                                 shape.format.font = Some(to.to_string());
@@ -256,7 +314,12 @@ impl Doc {
                     return Ok(0);
                 }
                 // The engine sizes its own steps; this one is left out of the undo byte budget.
-                d.undo.push(gridcraft_engine::HistoryEntry { label: "Replace Fonts".into(), wb: before.0, selection: before.1, retained_bytes: 0 });
+                d.undo.push(gridcraft_engine::HistoryEntry {
+                    label: "Replace Fonts".into(),
+                    wb: before.0,
+                    selection: before.1,
+                    retained_bytes: 0,
+                });
                 d.redo.clear();
                 d.revision += 1;
                 Ok(n)
@@ -306,8 +369,18 @@ impl Doc {
     pub fn title(&self) -> String {
         match self {
             Doc::Word(t) => t.app.title_stem(),
-            Doc::Deck(t) => t.app.session.active().map(|d| d.title()).unwrap_or_else(|| "Slide".into()),
-            Doc::Grid(t) => t.app.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Spreadsheet".into()),
+            Doc::Deck(t) => t
+                .app
+                .session
+                .active()
+                .map(|d| d.title())
+                .unwrap_or_else(|| "Slide".into()),
+            Doc::Grid(t) => t
+                .app
+                .session
+                .active()
+                .map(|d| d.display_title())
+                .unwrap_or_else(|| "Spreadsheet".into()),
             #[cfg(feature = "markd")]
             Doc::Mark(t) => t.title(),
         }
@@ -326,7 +399,12 @@ impl Doc {
     /// The file the tab shows, if it has been saved or was opened from one.
     pub fn path(&self) -> Option<String> {
         match self {
-            Doc::Word(t) => t.app.session.path.as_ref().map(|p| p.to_string_lossy().to_string()),
+            Doc::Word(t) => t
+                .app
+                .session
+                .path
+                .as_ref()
+                .map(|p| p.to_string_lossy().to_string()),
             Doc::Deck(t) => t.app.session.active().and_then(|d| d.path.clone()),
             Doc::Grid(t) => t.app.session.active().and_then(|d| d.path.clone()),
             #[cfg(feature = "markd")]
@@ -402,7 +480,8 @@ impl Doc {
                     t.app.autosave = on;
                 }
                 let lang = s.spell_language.trim();
-                if !lang.is_empty() && t.app.session.prefs.default_language.as_deref() != Some(lang) {
+                if !lang.is_empty() && t.app.session.prefs.default_language.as_deref() != Some(lang)
+                {
                     t.app.session.prefs.default_language = Some(lang.to_string());
                 }
             }
@@ -446,13 +525,22 @@ impl Doc {
         if let Doc::Grid(t) = self
             && !t.context_ready
         {
-            gridcraft_ui_egui::SheetApp::setup_context_for_language(ctx, t.app.ui.dark, t.app.ui.language);
+            gridcraft_ui_egui::SheetApp::setup_context_for_language(
+                ctx,
+                t.app.ui.dark,
+                t.app.ui.language,
+            );
             t.context_ready = true;
         }
     }
 
     /// Before the frame. `suite_zoom` is the suite's one interface size, when it sets one.
-    pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, suite_zoom: Option<f32>) {
+    pub fn raw_input_hook(
+        &mut self,
+        ctx: &egui::Context,
+        raw: &mut egui::RawInput,
+        suite_zoom: Option<f32>,
+    ) {
         match self {
             Doc::Word(t) => {
                 // The suite opens dropped files itself (`app.rs`); the runtime gets the app's input.
@@ -482,7 +570,12 @@ impl Doc {
             #[cfg(feature = "markd")]
             Doc::Mark(t) => {
                 // A click on the window outside the page takes the keyboard back from it.
-                if t.has_focus() && raw.events.iter().any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. })) {
+                if t.has_focus()
+                    && raw
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::PointerButton { pressed: true, .. }))
+                {
                     t.unfocus();
                 }
             }
@@ -496,7 +589,9 @@ impl Doc {
                 t.panels.pump_with(t.app.dialog_host_mut(), Some(frame));
                 // The suite decides about closing its window itself (`check_close` per tab), so the
                 // runtime's close path only gets the platform quit (macOS) from here.
-                craft::ui::shell::embed::logic(ctx, || craft::ui::shell::embed::CloseDecision::Close);
+                craft::ui::shell::embed::logic(ctx, || {
+                    craft::ui::shell::embed::CloseDecision::Close
+                });
             }
             Doc::Deck(t) => {
                 t.app.logic(ctx);
@@ -560,7 +655,11 @@ impl Doc {
     pub fn presenting(&self) -> bool {
         match self {
             Doc::Deck(t) => t.app.show.as_ref().is_some_and(|s| {
-                !s.reading && t.app.session.doc().map_or(true, |d| d.doc.show.show_type != "browsed")
+                !s.reading
+                    && t.app
+                        .session
+                        .doc()
+                        .map_or(true, |d| d.doc.show.show_type != "browsed")
             }),
             _ => false,
         }
@@ -590,7 +689,11 @@ impl Doc {
     /// Runs one of the app's commands on this tab, as its own automation does (Ask AI reads the
     /// document and applies the changes you accept this way).
     #[cfg(feature = "ai")]
-    pub fn command(&mut self, id: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+    pub fn command(
+        &mut self,
+        id: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         match self {
             Doc::Word(t) => t.app.execute(id, params),
             Doc::Deck(t) => t.app.run(id, params),
@@ -605,20 +708,30 @@ impl Doc {
         match self {
             Doc::Word(t) => {
                 if t.app.printing.busy() {
-                    return CloseCheck::Busy("Wait for the print job to finish submitting before closing.".into());
+                    return CloseCheck::Busy(
+                        "Wait for the print job to finish submitting before closing.".into(),
+                    );
                 }
                 // WordCraft asks about unsaved changes itself (File › Close), and says when it's
                 // done through `quit_requested`.
-                if t.app.close_requested() { CloseCheck::Now } else { CloseCheck::AppAsks }
+                if t.app.close_requested() {
+                    CloseCheck::Now
+                } else {
+                    CloseCheck::AppAsks
+                }
             }
             // Markd asks about unsaved changes in its page; its answer closes the tab.
             #[cfg(feature = "markd")]
             Doc::Mark(t) => {
-                if t.check_close() { CloseCheck::Now } else { CloseCheck::AppAsks }
+                if t.check_close() {
+                    CloseCheck::Now
+                } else {
+                    CloseCheck::AppAsks
+                }
             }
-            Doc::Grid(t) if t.app.printing.busy() => {
-                CloseCheck::Busy("Wait for the print job to finish submitting before closing.".into())
-            }
+            Doc::Grid(t) if t.app.printing.busy() => CloseCheck::Busy(
+                "Wait for the print job to finish submitting before closing.".into(),
+            ),
             _ if self.dirty() => CloseCheck::Ask,
             _ => CloseCheck::Now,
         }
@@ -638,16 +751,33 @@ impl Doc {
     /// Save for the suite's Save prompt; true when nothing is left unsaved.
     pub fn save_for_close(&mut self) -> Result<bool, String> {
         match self {
-            Doc::Word(t) => t.app.run("file.save", json!({})).map(|_| !t.app.session.dirty),
+            Doc::Word(t) => t
+                .app
+                .run("file.save", json!({}))
+                .map(|_| !t.app.session.dirty),
             Doc::Deck(t) => Ok(t.app.save_all()),
             Doc::Grid(t) => {
                 let has_path = t.app.session.active().is_some_and(|d| d.path.is_some());
                 let result = if has_path {
                     t.app.session.execute("file.save", json!({}))
                 } else {
-                    let name = format!("{}.xlsx", t.app.session.active().map(|d| d.display_title()).unwrap_or_else(|| "Book1".into()));
-                    match rfd::FileDialog::new().set_file_name(&name).add_filter("Excel Workbook (.xlsx)", &["xlsx"]).save_file() {
-                        Some(p) => t.app.session.execute("file.saveAs", json!({ "path": p.to_string_lossy() })),
+                    let name = format!(
+                        "{}.xlsx",
+                        t.app
+                            .session
+                            .active()
+                            .map(|d| d.display_title())
+                            .unwrap_or_else(|| "Book1".into())
+                    );
+                    match rfd::FileDialog::new()
+                        .set_file_name(&name)
+                        .add_filter("Excel Workbook (.xlsx)", &["xlsx"])
+                        .save_file()
+                    {
+                        Some(p) => t
+                            .app
+                            .session
+                            .execute("file.saveAs", json!({ "path": p.to_string_lossy() })),
                         None => return Ok(false),
                     }
                 };
@@ -700,7 +830,12 @@ pub fn init_once() {
     if let Some(dir) = wordcraft_control_key::settings_dir().map(|d| d.join("fonts")) {
         let (loaded, skipped) = wordcraft_fonts::FontDb::global().load_user_fonts(&dir);
         if !loaded.is_empty() || !skipped.is_empty() {
-            log::info!("user fonts: {} loaded, {} skipped from {}", loaded.len(), skipped.len(), dir.display());
+            log::info!(
+                "user fonts: {} loaded, {} skipped from {}",
+                loaded.len(),
+                skipped.len(),
+                dir.display()
+            );
         }
     }
 }
@@ -731,11 +866,17 @@ static WORD: std::sync::OnceLock<WordShared> = std::sync::OnceLock::new();
 fn word_shared() -> &'static WordShared {
     WORD.get_or_init(|| {
         // The suite remembers the window, not each tab: the window place stays in memory.
-        let (settings, report) = word_prefs::open(word_prefs_enabled(), &mut craft::window::restore::Store::in_memory());
+        let (settings, report) = word_prefs::open(
+            word_prefs_enabled(),
+            &mut craft::window::restore::Store::in_memory(),
+        );
         if report.has_problems() {
             log::warn!("WordCraft preferences: {report:?}");
         }
-        WordShared { settings, spools: std::sync::Mutex::new(Vec::new()) }
+        WordShared {
+            settings,
+            spools: std::sync::Mutex::new(Vec::new()),
+        }
     })
 }
 
@@ -746,7 +887,12 @@ fn word_lang() -> wordcraft_ui_egui::i18n::Lang {
 
 /// The interface fonts WordCraft draws with, for the suite's font union (`look.rs`).
 pub fn word_font_definitions() -> egui::FontDefinitions {
-    crate::look::merged(&wordcraft_ui_egui::theme::font_definitions(), &wordcraft_ui_egui::ui_fonts(word_lang()).stack().flat_definitions())
+    crate::look::merged(
+        &wordcraft_ui_egui::theme::font_definitions(),
+        &wordcraft_ui_egui::ui_fonts(word_lang())
+            .stack()
+            .flat_definitions(),
+    )
 }
 
 /// Installs the craft runtime WordCraft runs on, once per context, from eframe's creation context
@@ -760,20 +906,35 @@ pub fn word_install_runtime(ctx: &egui::Context) {
         let ctx = ctx.clone();
         move || ctx.request_repaint()
     };
-    let spec = craft::ui::InstallSpec::new(craft::host::target::ShellInfo::current(), std::sync::Arc::new(craft::window::system::SystemWindows))
-        .app_id("ai.storyteller.wordcraft")
-        .system(craft::platform::appearance::SystemReader::start(wake))
-        .clipboard(craft::platform::clipboard::Clipboard::new(craft::platform::clipboard::SystemClipboard::new().decoder(word_decode_png)))
-        .placement(std::sync::Arc::new(std::sync::Mutex::new(craft::window::restore::Store::in_memory())));
-    if let Err(e) = craft::ui::shell::embed::install(ctx, spec, &wordcraft_ui_egui::ui_fonts(word_lang())) {
+    let spec = craft::ui::InstallSpec::new(
+        craft::host::target::ShellInfo::current(),
+        std::sync::Arc::new(craft::window::system::SystemWindows),
+    )
+    .app_id("ai.storyteller.wordcraft")
+    .system(craft::platform::appearance::SystemReader::start(wake))
+    .clipboard(craft::platform::clipboard::Clipboard::new(
+        craft::platform::clipboard::SystemClipboard::new().decoder(word_decode_png),
+    ))
+    .placement(std::sync::Arc::new(std::sync::Mutex::new(
+        craft::window::restore::Store::in_memory(),
+    )));
+    if let Err(e) =
+        craft::ui::shell::embed::install(ctx, spec, &wordcraft_ui_egui::ui_fonts(word_lang()))
+    {
         log::warn!("WordCraft: the runtime could not be installed: {e}");
     }
 }
 
 /// A PNG as the pixels the system clipboard takes (as `main.rs`'s `decode_png`).
 fn word_decode_png(bytes: &[u8]) -> Option<craft::platform::clipboard::ClipboardImage> {
-    let rgba = wordcraft_geom::picture::decode_memory(bytes).ok()?.to_rgba8();
-    Some(craft::platform::clipboard::ClipboardImage { width: rgba.width(), height: rgba.height(), rgba: rgba.into_raw() })
+    let rgba = wordcraft_geom::picture::decode_memory(bytes)
+        .ok()?
+        .to_rgba8();
+    Some(craft::platform::clipboard::ClipboardImage {
+        width: rgba.width(),
+        height: rgba.height(),
+        rgba: rgba.into_raw(),
+    })
 }
 
 impl WordTab {
@@ -784,7 +945,8 @@ impl WordTab {
             let ctx = ctx.clone();
             move || ctx.request_repaint()
         };
-        let (file_service, panels) = craft::dialogs::service::FileService::new(craft::host::Wake::new(wake));
+        let (file_service, panels) =
+            craft::dialogs::service::FileService::new(craft::host::Wake::new(wake));
         let host = std::sync::Arc::new(
             craft::host::Host::builder(wordcraft_ui_egui::APP)
                 .i18n(wordcraft_ui_egui::i18n::catalogs())
@@ -812,19 +974,29 @@ impl WordTab {
             templates_dir: wordcraft_control_key::settings_dir().map(|d| d.join("Templates")),
             ..Default::default()
         };
-        let mut app = wordcraft_ui_egui::WordApp::new(session, services).with_host(host).with_settings(settings);
+        let mut app = wordcraft_ui_egui::WordApp::new(session, services)
+            .with_host(host)
+            .with_settings(settings);
         // A region chosen in File › Options replaces the system's for the blank document too.
         if app.session.prefs.region.is_some() {
             let doc = app.session.blank_document();
             app.replace_startup_document(doc);
         }
-        WordTab { app, panels, title_h: 0.0, sizes: None }
+        WordTab {
+            app,
+            panels,
+            title_h: 0.0,
+            sizes: None,
+        }
     }
 }
 
 impl WordTab {
     /// `own` (WordCraft's size overrides) with the title bar at the suite's top-row height.
-    fn suite_sizes(&mut self, own: &std::sync::Arc<craft::theme::AppSizes>) -> std::sync::Arc<craft::theme::AppSizes> {
+    fn suite_sizes(
+        &mut self,
+        own: &std::sync::Arc<craft::theme::AppSizes>,
+    ) -> std::sync::Arc<craft::theme::AppSizes> {
         if let Some((from, made)) = &self.sizes
             && std::sync::Arc::ptr_eq(from, own)
         {
@@ -833,7 +1005,10 @@ impl WordTab {
         let mut sizes = (**own).clone();
         // Each size set's own map wins over `all`, so every map gets it.
         for map in [&mut sizes.all, &mut sizes.compact, &mut sizes.comfortable] {
-            map.insert("size.bar.title".into(), craft::theme::SizeValue::Number(crate::tabbar::APP_TITLE_H));
+            map.insert(
+                "size.bar.title".into(),
+                craft::theme::SizeValue::Number(crate::tabbar::APP_TITLE_H),
+            );
         }
         let made = std::sync::Arc::new(sizes);
         self.sizes = Some((own.clone(), made.clone()));
@@ -870,7 +1045,13 @@ thread_local! {
 fn hold_escapes(raw: &mut egui::RawInput) {
     let mut held = Vec::new();
     raw.events.retain(|e| {
-        let esc = matches!(e, egui::Event::Key { key: egui::Key::Escape, .. });
+        let esc = matches!(
+            e,
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                ..
+            }
+        );
         if esc {
             held.push(e.clone());
         }
@@ -922,7 +1103,8 @@ fn deck_display_count() -> Option<usize> {
 
 impl DeckTab {
     fn new() -> DeckTab {
-        let mut app = deckcraft_ui_egui::SlideApp::new(deckcraft_engine::Session::new(), deck_services());
+        let mut app =
+            deckcraft_ui_egui::SlideApp::new(deckcraft_engine::Session::new(), deck_services());
         if deck_prefs_enabled() {
             if let Some(p) = deck_dir().map(|d| d.join("ui.json"))
                 && let Ok(bytes) = std::fs::read(&p)
@@ -974,10 +1156,16 @@ fn deck_services() -> deckcraft_ui_egui::Services {
         pick_open: Some(Box::new(|purpose: &str| {
             let d = rfd::FileDialog::new();
             let d = match purpose {
-                "picture" => d.add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff"]),
+                "picture" => d.add_filter(
+                    "Pictures",
+                    &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff"],
+                ),
                 "audio" => d.add_filter(
                     "Audio",
-                    &["wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "aifc", "caf", "wma", "weba", "mka"],
+                    &[
+                        "wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "aif",
+                        "aiff", "aifc", "caf", "wma", "weba", "mka",
+                    ],
                 ),
                 "video" => d.add_filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
                 _ => d
@@ -988,21 +1176,35 @@ fn deck_services() -> deckcraft_ui_egui::Services {
             };
             d.pick_file().map(|p| p.to_string_lossy().to_string())
         })),
-        pick_save: Some(Box::new(|name: &str| rfd::FileDialog::new().set_file_name(name).save_file().map(|p| p.to_string_lossy().to_string()))),
-        read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
-        write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
+        pick_save: Some(Box::new(|name: &str| {
+            rfd::FileDialog::new()
+                .set_file_name(name)
+                .save_file()
+                .map(|p| p.to_string_lossy().to_string())
+        })),
+        read: Some(Box::new(|p: &str| {
+            std::fs::read(p).map_err(|e| e.to_string())
+        })),
+        write: Some(Box::new(|p: &str, b: &[u8]| {
+            std::fs::write(p, b).map_err(|e| e.to_string())
+        })),
         clipboard_image: Some(Box::new(|| {
             let mut cb = arboard::Clipboard::new().ok()?;
             let img = cb.get_image().ok()?;
-            let rgba = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())?;
+            let rgba = image::RgbaImage::from_raw(
+                img.width as u32,
+                img.height as u32,
+                img.bytes.into_owned(),
+            )?;
             let mut out = Vec::new();
-            rgba.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
+            rgba.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                .ok()?;
             Some(out)
         })),
         // `DECKCRAFT_NO_AUDIO` plays media silently, as in DeckCraft itself.
-        audio_out: std::env::var_os("DECKCRAFT_NO_AUDIO")
-            .is_none()
-            .then(|| Box::new(deck_audio::CpalOut::default()) as Box<dyn deckcraft_media::AudioOut>),
+        audio_out: std::env::var_os("DECKCRAFT_NO_AUDIO").is_none().then(|| {
+            Box::new(deck_audio::CpalOut::default()) as Box<dyn deckcraft_media::AudioOut>
+        }),
         ..Default::default()
     }
 }
@@ -1017,7 +1219,10 @@ impl GridTab {
         app.watch_desktop_theme();
         app.after_engine();
         grid_load_prefs(&mut app);
-        GridTab { app, context_ready: false }
+        GridTab {
+            app,
+            context_ready: false,
+        }
     }
 }
 
@@ -1041,7 +1246,9 @@ fn grid_load_prefs(app: &mut gridcraft_ui_egui::SheetApp) {
     if let Ok(b) = std::fs::read(dir.join("ui.json"))
         && let Ok(ui) = serde_json::from_slice::<gridcraft_ui_egui::UiState>(&b)
     {
-        let saved = serde_json::from_slice(&b).ok().and_then(|v| gridcraft_ui_egui::i18n::saved_language(&v));
+        let saved = serde_json::from_slice(&b)
+            .ok()
+            .and_then(|v| gridcraft_ui_egui::i18n::saved_language(&v));
         let language = saved.unwrap_or(app.ui.language);
         app.ui = ui;
         app.ui.language = language;
@@ -1088,13 +1295,26 @@ fn grid_services() -> gridcraft_ui_egui::Services {
             if clipboard.is_none() {
                 *clipboard = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
             }
-            clipboard.as_mut().ok_or("clipboard unavailable")?.set_html(html, Some(text)).map_err(|e| e.to_string())
+            clipboard
+                .as_mut()
+                .ok_or("clipboard unavailable")?
+                .set_html(html, Some(text))
+                .map_err(|e| e.to_string())
         })),
-        paste_html: Some(Box::new(move || read_clipboard(&html_clipboard, |clipboard| clipboard.get().html()))),
-        paste_text: Some(Box::new(move || read_clipboard(&text_clipboard, |clipboard| clipboard.get_text()))),
+        paste_html: Some(Box::new(move || {
+            read_clipboard(&html_clipboard, |clipboard| clipboard.get().html())
+        })),
+        paste_text: Some(Box::new(move || {
+            read_clipboard(&text_clipboard, |clipboard| clipboard.get_text())
+        })),
         pick_open: Some(Box::new(|| {
             rfd::FileDialog::new()
-                .add_filter("Spreadsheets", &["xlsx", "xlsm", "xls", "xlsb", "ods", "csv", "tsv", "txt", "json"])
+                .add_filter(
+                    "Spreadsheets",
+                    &[
+                        "xlsx", "xlsm", "xls", "xlsb", "ods", "csv", "tsv", "txt", "json",
+                    ],
+                )
                 .add_filter("Excel Workbook", &["xlsx", "xlsm"])
                 .add_filter("Excel 97-2003 Workbook (import)", &["xls"])
                 .add_filter("Excel Binary Workbook (data import)", &["xlsb"])
@@ -1111,17 +1331,35 @@ fn grid_services() -> gridcraft_ui_egui::Services {
         })),
         pick_save: Some(Box::new(|suggested: &str| {
             let path = std::path::Path::new(suggested);
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("Book1").to_string();
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("Book1")
+                .to_string();
             // The suggested name's type (an export asks for .pdf, .csv or .html) comes first.
-            const TYPES: [(&str, &str); 4] =
-                [("Excel Workbook (.xlsx)", "xlsx"), ("CSV UTF-8 (.csv)", "csv"), ("Web Page (.html)", "html"), ("PDF (.pdf)", "pdf")];
-            let ext = path.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).filter(|e| TYPES.iter().any(|(_, x)| x == e));
+            const TYPES: [(&str, &str); 4] = [
+                ("Excel Workbook (.xlsx)", "xlsx"),
+                ("CSV UTF-8 (.csv)", "csv"),
+                ("Web Page (.html)", "html"),
+                ("PDF (.pdf)", "pdf"),
+            ];
+            let ext = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(str::to_ascii_lowercase)
+                .filter(|e| TYPES.iter().any(|(_, x)| x == e));
             let ext = ext.unwrap_or_else(|| "xlsx".to_string());
             let mut dialog = rfd::FileDialog::new().set_file_name(format!("{stem}.{ext}"));
-            for (label, x) in TYPES.iter().filter(|(_, x)| *x == ext).chain(TYPES.iter().filter(|(_, x)| *x != ext)) {
+            for (label, x) in TYPES
+                .iter()
+                .filter(|(_, x)| *x == ext)
+                .chain(TYPES.iter().filter(|(_, x)| *x != ext))
+            {
                 dialog = dialog.add_filter(*label, &[*x]);
             }
-            dialog.save_file().and_then(|p| p.to_str().map(str::to_string))
+            dialog
+                .save_file()
+                .and_then(|p| p.to_str().map(str::to_string))
         })),
         open_url: Some(Box::new(|url: &str| grid_open_with_system(url))),
         printers: Some(grid_print::discover()),
@@ -1132,7 +1370,9 @@ fn grid_services() -> gridcraft_ui_egui::Services {
 
 /// Opens a link with the system's default application: http, https and mailto only.
 fn grid_open_with_system(target: &str) {
-    let gridcraft_engine::links::LinkKind::External(target) = gridcraft_engine::links::classify(target) else {
+    let gridcraft_engine::links::LinkKind::External(target) =
+        gridcraft_engine::links::classify(target)
+    else {
         log::warn!("refused to open {target:?}: only http, https and mailto links are opened");
         return;
     };
@@ -1152,7 +1392,10 @@ fn replace_font_names(v: &mut serde_json::Value, from: &str, to: &str, keys: &[&
         serde_json::Value::Object(map) => {
             for (k, child) in map.iter_mut() {
                 match child {
-                    serde_json::Value::String(name) if keys.contains(&k.as_str()) && name.trim().eq_ignore_ascii_case(from.trim()) => {
+                    serde_json::Value::String(name)
+                        if keys.contains(&k.as_str())
+                            && name.trim().eq_ignore_ascii_case(from.trim()) =>
+                    {
                         *name = to.to_string();
                         n += 1;
                     }
@@ -1205,8 +1448,14 @@ mod font_tests {
     #[test]
     fn font_names_are_replaced_only_in_font_fields() {
         let mut v = json!({"font": "Aptos", "text": "Aptos", "styles": [{"fontCs": "aptos "}, {"minorFont": "Calibri"}]});
-        assert_eq!(replace_font_names(&mut v, "Aptos", "Inter", &["font", "fontCs", "minorFont"]), 2);
-        assert_eq!(v, json!({"font": "Inter", "text": "Aptos", "styles": [{"fontCs": "Inter"}, {"minorFont": "Calibri"}]}));
+        assert_eq!(
+            replace_font_names(&mut v, "Aptos", "Inter", &["font", "fontCs", "minorFont"]),
+            2
+        );
+        assert_eq!(
+            v,
+            json!({"font": "Inter", "text": "Aptos", "styles": [{"fontCs": "Inter"}, {"minorFont": "Calibri"}]})
+        );
         let mut g = json!({"styles": [{"font": {"name": "Calibri", "size": 11}}, {"font": {"name": "Arial"}}]});
         assert_eq!(replace_cell_font_names(&mut g, "calibri", "Carlito"), 1);
         assert_eq!(g["styles"][0]["font"]["name"], "Carlito");

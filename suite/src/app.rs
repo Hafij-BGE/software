@@ -7,7 +7,9 @@ use std::sync::mpsc::Receiver;
 use crate::hosts::{CloseCheck, Doc};
 use crate::kind::Kind;
 use crate::look::Look;
-use crate::settings::{Mixing, NewTabOpens, NewTabPlacement, Rgb, SavedTab, Settings, SuiteTheme, TitleBar};
+use crate::settings::{
+    Mixing, NewTabOpens, NewTabPlacement, Rgb, SavedTab, Settings, SuiteTheme, TitleBar,
+};
 use crate::{Request, hosts, instance, update};
 
 pub enum Content {
@@ -66,13 +68,19 @@ impl Tab {
 pub enum Action {
     /// A blank document of an app, or a Home or Settings page. `replace_page`: in place of the
     /// active tab when that's a Home page (the Home page's own buttons).
-    New { kind: Kind, replace_page: bool },
+    New {
+        kind: Kind,
+        replace_page: bool,
+    },
     /// What a new tab opens by default (the + button, Ctrl+Alt+Insert).
     NewDefault,
     Open(String),
     OpenDialog,
     /// A new, untitled document made from a template (the Home page's Templates).
-    Template { path: String, title: String },
+    Template {
+        path: String,
+        title: String,
+    },
     Activate(u64),
     Close(u64),
     CloseOthers(u64),
@@ -82,14 +90,21 @@ pub enum Action {
     /// Swap a tab with its neighbour in the tab bar.
     MoveBy(u64, i32),
     /// Drop `id` next to `target` (dragging in the tab bar).
-    MoveTo { id: u64, target: u64, after: bool },
+    MoveTo {
+        id: u64,
+        target: u64,
+        after: bool,
+    },
     TogglePin(u64),
     SetColor(u64, Option<Rgb>),
     /// Show the Home page (a new one when none is open).
     Home,
     Settings,
     /// Turn a Home or Settings tab into the other page (the pages' side bar).
-    ShowPage { tab: u64, settings: bool },
+    ShowPage {
+        tab: u64,
+        settings: bool,
+    },
 }
 
 enum Prompt {
@@ -150,6 +165,9 @@ pub struct SuiteApp {
     /// Shift+F1 was pressed: the selection goes to Ask AI in this frame's `ui`.
     #[cfg(feature = "ai")]
     pub ai_send_selection: bool,
+    /// Ctrl+Shift+U was pressed: read aloud on or off (next `ui`).
+    #[cfg(feature = "ai")]
+    pub read_toggle: bool,
     /// Where the pointer last was (window edges resize it when the suite draws the title bar).
     pointer: Option<egui::Pos2>,
     /// A press on a window edge: resize from there (sent from `logic`).
@@ -177,8 +195,14 @@ fn edge_at(screen: egui::Rect, pos: egui::Pos2) -> Option<egui::ResizeDirection>
     }
     let (l, r) = (pos.x - screen.left() < EDGE, screen.right() - pos.x < EDGE);
     let (t, b) = (pos.y - screen.top() < EDGE, screen.bottom() - pos.y < EDGE);
-    let (l2, r2) = (pos.x - screen.left() < CORNER, screen.right() - pos.x < CORNER);
-    let (t2, b2) = (pos.y - screen.top() < CORNER, screen.bottom() - pos.y < CORNER);
+    let (l2, r2) = (
+        pos.x - screen.left() < CORNER,
+        screen.right() - pos.x < CORNER,
+    );
+    let (t2, b2) = (
+        pos.y - screen.top() < CORNER,
+        screen.bottom() - pos.y < CORNER,
+    );
     Some(match () {
         _ if (t && l2) || (l && t2) => D::NorthWest,
         _ if (t && r2) || (r && t2) => D::NorthEast,
@@ -207,7 +231,9 @@ fn resize_cursor(dir: egui::ResizeDirection) -> egui::CursorIcon {
 }
 
 pub fn decode_png(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
-    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.to_rgba8();
+    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
     Some((img.width(), img.height(), img.into_raw()))
 }
 
@@ -218,7 +244,12 @@ fn texture(ctx: &egui::Context, name: &str, png: &[u8]) -> Option<egui::TextureH
 }
 
 impl SuiteApp {
-    pub fn new(ctx: &egui::Context, settings: Settings, request: Request, incoming: Option<Receiver<instance::Message>>) -> SuiteApp {
+    pub fn new(
+        ctx: &egui::Context,
+        settings: Settings,
+        request: Request,
+        incoming: Option<Receiver<instance::Message>>,
+    ) -> SuiteApp {
         // The first start shows the introduction.
         let intro = (!settings.intro_seen).then_some(0);
         let mut icons = HashMap::new();
@@ -268,6 +299,8 @@ impl SuiteApp {
             intro,
             #[cfg(feature = "ai")]
             ai_send_selection: false,
+            #[cfg(feature = "ai")]
+            read_toggle: false,
             pointer: None,
             pending_resize: None,
             decorations_sent: None,
@@ -292,7 +325,10 @@ impl SuiteApp {
             app.actions.push(Action::Open(f));
         }
         for k in request.new {
-            app.actions.push(Action::New { kind: k, replace_page: false });
+            app.actions.push(Action::New {
+                kind: k,
+                replace_page: false,
+            });
         }
         if app.settings.check_updates_on_start {
             app.updater.start(ctx, false);
@@ -305,7 +341,11 @@ impl SuiteApp {
     }
 
     /// A 64 px picture of `logo` for the picker in Settings.
-    pub fn logo_preview(&mut self, ctx: &egui::Context, logo: crate::settings::Logo) -> Option<egui::TextureHandle> {
+    pub fn logo_preview(
+        &mut self,
+        ctx: &egui::Context,
+        logo: crate::settings::Logo,
+    ) -> Option<egui::TextureHandle> {
         if !self.logo_previews.contains_key(&logo) {
             let t = logo.texture(ctx, &format!("logo-preview-{logo:?}"), 64)?;
             self.logo_previews.insert(logo, t);
@@ -331,7 +371,9 @@ impl SuiteApp {
 
     /// The colour a tab shows: its own, or its app's.
     pub fn tab_color(&self, tab: &Tab) -> egui::Color32 {
-        tab.color.unwrap_or_else(|| self.settings.color_of(tab.kind())).color32()
+        tab.color
+            .unwrap_or_else(|| self.settings.color_of(tab.kind()))
+            .color32()
     }
 
     pub fn theme_preference(&self) -> egui::ThemePreference {
@@ -344,7 +386,11 @@ impl SuiteApp {
 
     /// Where each app sorts when tabs are grouped: the suite's pages first, then the app order.
     fn group_rank(&self, kind: Kind) -> usize {
-        if kind.is_app() { 1 + self.settings.rank(kind) } else { 0 }
+        if kind.is_app() {
+            1 + self.settings.rank(kind)
+        } else {
+            0
+        }
     }
 
     /// The tabs as the tab bar shows them: groups (one unless tabs are in a row per app) of tab
@@ -363,12 +409,20 @@ impl SuiteApp {
             Mixing::Separate => {
                 order.sort_by_key(|(i, t)| (!t.pinned, *i));
                 let mut groups: Vec<(Option<Kind>, Vec<u64>)> = Vec::new();
-                let pages: Vec<u64> = order.iter().filter(|(_, t)| t.is_page()).map(|(_, t)| t.id).collect();
+                let pages: Vec<u64> = order
+                    .iter()
+                    .filter(|(_, t)| t.is_page())
+                    .map(|(_, t)| t.id)
+                    .collect();
                 if !pages.is_empty() {
                     groups.push((None, pages));
                 }
                 for k in self.settings.app_order.clone() {
-                    let ids: Vec<u64> = order.iter().filter(|(_, t)| t.kind() == k).map(|(_, t)| t.id).collect();
+                    let ids: Vec<u64> = order
+                        .iter()
+                        .filter(|(_, t)| t.kind() == k)
+                        .map(|(_, t)| t.id)
+                        .collect();
                     if !ids.is_empty() {
                         groups.push((Some(k), ids));
                     }
@@ -379,7 +433,10 @@ impl SuiteApp {
     }
 
     pub fn display_order(&self) -> Vec<u64> {
-        self.display_groups().into_iter().flat_map(|(_, ids)| ids).collect()
+        self.display_groups()
+            .into_iter()
+            .flat_map(|(_, ids)| ids)
+            .collect()
     }
 
     /// Whether two tabs may change places: in one group, and both pinned or both not.
@@ -394,7 +451,14 @@ impl SuiteApp {
     fn push_tab(&mut self, content: Content, after_active: bool) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
-        let tab = Tab { id, content, pinned: false, color: None, look: None, last_active: 0 };
+        let tab = Tab {
+            id,
+            content,
+            pinned: false,
+            color: None,
+            look: None,
+            last_active: 0,
+        };
         let at = match (after_active, self.settings.new_tab_placement) {
             (true, NewTabPlacement::AfterCurrent) => self.index_of(self.active).map(|i| i + 1),
             _ => None,
@@ -437,21 +501,41 @@ impl SuiteApp {
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) {
         match action {
-            Action::New { kind: Kind::Home, .. } | Action::Home => {
-                match self.tabs.iter().find(|t| matches!(t.content, Content::Home)) {
+            Action::New {
+                kind: Kind::Home, ..
+            }
+            | Action::Home => {
+                match self
+                    .tabs
+                    .iter()
+                    .find(|t| matches!(t.content, Content::Home))
+                {
                     Some(t) if matches!(action, Action::Home) => self.active = t.id,
                     _ => self.active = self.push_tab(Content::Home, true),
                 }
             }
-            Action::New { kind: Kind::Settings, .. } | Action::Settings => {
-                match self.tabs.iter().find(|t| matches!(t.content, Content::Settings)) {
+            Action::New {
+                kind: Kind::Settings,
+                ..
+            }
+            | Action::Settings => {
+                match self
+                    .tabs
+                    .iter()
+                    .find(|t| matches!(t.content, Content::Settings))
+                {
                     Some(t) => self.active = t.id,
                     None => self.active = self.push_tab(Content::Settings, true),
                 }
             }
             Action::ShowPage { tab, settings } => {
                 let other = self.tabs.iter().find(|t| {
-                    t.id != tab && if settings { matches!(t.content, Content::Settings) } else { matches!(t.content, Content::Home) }
+                    t.id != tab
+                        && if settings {
+                            matches!(t.content, Content::Settings)
+                        } else {
+                            matches!(t.content, Content::Home)
+                        }
                 });
                 match other {
                     Some(t) => self.active = t.id,
@@ -459,7 +543,11 @@ impl SuiteApp {
                         if let Some(t) = self.tab_mut(tab)
                             && t.is_page()
                         {
-                            t.content = if settings { Content::Settings } else { Content::Home };
+                            t.content = if settings {
+                                Content::Settings
+                            } else {
+                                Content::Home
+                            };
                         }
                     }
                 }
@@ -478,7 +566,13 @@ impl SuiteApp {
                 if kind == Kind::Home {
                     self.active = self.push_tab(Content::Home, true);
                 } else {
-                    self.apply(ctx, Action::New { kind, replace_page: false });
+                    self.apply(
+                        ctx,
+                        Action::New {
+                            kind,
+                            replace_page: false,
+                        },
+                    );
                 }
             }
             Action::Open(path) => self.open(ctx, &path),
@@ -490,7 +584,8 @@ impl SuiteApp {
                 }
                 let mut dialog = rfd::FileDialog::new().add_filter("All documents", &all);
                 for k in Kind::APPS {
-                    dialog = dialog.add_filter(format!("{} ({})", k.noun(), k.app_name()), k.extensions());
+                    dialog = dialog
+                        .add_filter(format!("{} ({})", k.noun(), k.app_name()), k.extensions());
                 }
                 if let Some(files) = dialog.pick_files() {
                     for f in files {
@@ -505,7 +600,11 @@ impl SuiteApp {
             }
             Action::Close(id) => self.close(ctx, id),
             Action::CloseOthers(id) => {
-                let others: Vec<u64> = self.display_order().into_iter().filter(|t| *t != id && !self.tab(*t).is_some_and(|t| t.pinned)).collect();
+                let others: Vec<u64> = self
+                    .display_order()
+                    .into_iter()
+                    .filter(|t| *t != id && !self.tab(*t).is_some_and(|t| t.pinned))
+                    .collect();
                 self.active = id;
                 for t in others {
                     self.close(ctx, t);
@@ -513,7 +612,12 @@ impl SuiteApp {
             }
             Action::CloseAfter(id) => {
                 let order = self.display_order();
-                let after: Vec<u64> = order.iter().skip_while(|t| **t != id).skip(1).copied().collect();
+                let after: Vec<u64> = order
+                    .iter()
+                    .skip_while(|t| **t != id)
+                    .skip(1)
+                    .copied()
+                    .collect();
                 for t in after {
                     self.close(ctx, t);
                 }
@@ -533,18 +637,32 @@ impl SuiteApp {
                     let j = i as i64 + step as i64;
                     if j >= 0 && (j as usize) < order.len() {
                         let target = order[j as usize];
-                        self.apply(ctx, Action::MoveTo { id, target, after: step > 0 });
+                        self.apply(
+                            ctx,
+                            Action::MoveTo {
+                                id,
+                                target,
+                                after: step > 0,
+                            },
+                        );
                     }
                 }
             }
             Action::MoveTo { id, target, after } => {
-                let (Some(a), Some(b)) = (self.tab(id), self.tab(target)) else { return };
+                let (Some(a), Some(b)) = (self.tab(id), self.tab(target)) else {
+                    return;
+                };
                 if id == target || !self.same_group(a, b) {
                     return;
                 }
-                let Some(from) = self.index_of(id) else { return };
+                let Some(from) = self.index_of(id) else {
+                    return;
+                };
                 let tab = self.tabs.remove(from);
-                let to = self.index_of(target).map(|i| if after { i + 1 } else { i }).unwrap_or(self.tabs.len());
+                let to = self
+                    .index_of(target)
+                    .map(|i| if after { i + 1 } else { i })
+                    .unwrap_or(self.tabs.len());
                 self.tabs.insert(to.min(self.tabs.len()), tab);
             }
             Action::TogglePin(id) => {
@@ -564,13 +682,19 @@ impl SuiteApp {
     /// the files it finished.
     #[cfg(all(feature = "ai", feature = "markd"))]
     fn web_downloads(&mut self, ctx: &egui::Context) {
-        let dir = Some(self.ai.config.web_download_dir.trim()).filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        let dir = Some(self.ai.config.web_download_dir.trim())
+            .filter(|d| !d.is_empty())
+            .map(std::path::PathBuf::from);
         if let Ok(mut d) = crate::markd::WEB_DOWNLOAD_DIR.lock()
             && *d != dir
         {
             *d = dir;
         }
-        let mut done = std::mem::take(&mut *crate::markd::WEB_DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut done = std::mem::take(
+            &mut *crate::markd::WEB_DOWNLOADS
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
         done.dedup(); // a view made again adds its handlers again
         for (file, saved) in done {
             if !saved {
@@ -635,7 +759,9 @@ impl SuiteApp {
     }
 
     fn close(&mut self, ctx: &egui::Context, id: u64) {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
+            return;
+        };
         let check = match &mut tab.content {
             Content::Doc(doc) => doc.check_close(),
             _ => CloseCheck::Now,
@@ -667,7 +793,12 @@ impl SuiteApp {
         if self.active == id {
             // The tab to its right in the tab bar, else the one to its left.
             let pos = order.iter().position(|t| *t == id).unwrap_or(0);
-            let next = order.iter().skip(pos + 1).chain(order.iter().take(pos).rev()).find(|t| **t != id).copied();
+            let next = order
+                .iter()
+                .skip(pos + 1)
+                .chain(order.iter().take(pos).rev())
+                .find(|t| **t != id)
+                .copied();
             match next {
                 Some(n) => self.active = n,
                 None => {
@@ -684,7 +815,12 @@ impl SuiteApp {
     // ---- quitting ---------------------------------------------------------------------------
 
     fn begin_quit(&mut self, ctx: &egui::Context) {
-        let dirty: Vec<u64> = self.tabs.iter().filter(|t| t.dirty()).map(|t| t.id).collect();
+        let dirty: Vec<u64> = self
+            .tabs
+            .iter()
+            .filter(|t| t.dirty())
+            .map(|t| t.id)
+            .collect();
         let docs = self.tabs.iter().filter(|t| !t.is_page()).count();
         if !dirty.is_empty() {
             self.prompt = Some(Prompt::Quit(dirty));
@@ -713,7 +849,10 @@ impl SuiteApp {
         for m in messages {
             match m {
                 instance::Message::Open(p) => self.actions.push(Action::Open(p)),
-                instance::Message::New(k) => self.actions.push(Action::New { kind: k, replace_page: false }),
+                instance::Message::New(k) => self.actions.push(Action::New {
+                    kind: k,
+                    replace_page: false,
+                }),
                 instance::Message::Focus => {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -742,12 +881,23 @@ impl SuiteApp {
         // Ctrl+N: a new tab of the active tab's app (on Home or Settings, what a new tab shows).
         if self.settings.ctrl_n_new_tab {
             let new = match self.tab(active).map(|t| t.kind()) {
-                Some(k) if k.is_app() => Action::New { kind: k, replace_page: false },
+                Some(k) if k.is_app() => Action::New {
+                    kind: k,
+                    replace_page: false,
+                },
                 _ => Action::NewDefault,
             };
             let mut new = Some(new);
             raw.events.retain(|e| {
-                let egui::Event::Key { key: egui::Key::N, pressed, modifiers, .. } = e else { return true };
+                let egui::Event::Key {
+                    key: egui::Key::N,
+                    pressed,
+                    modifiers,
+                    ..
+                } = e
+                else {
+                    return true;
+                };
                 if !(modifiers.ctrl && !modifiers.alt && !modifiers.shift) {
                     return true;
                 }
@@ -762,7 +912,15 @@ impl SuiteApp {
             return;
         }
         raw.events.retain(|e| {
-            let egui::Event::Key { key, pressed, modifiers, .. } = e else { return true };
+            let egui::Event::Key {
+                key,
+                pressed,
+                modifiers,
+                ..
+            } = e
+            else {
+                return true;
+            };
             if !(modifiers.ctrl && modifiers.alt) {
                 return true;
             }
@@ -787,7 +945,17 @@ impl SuiteApp {
         if self.ai.config.enabled && !self.presenting() {
             let (mut toggle, mut send) = (false, false);
             raw.events.retain(|e| {
-                let egui::Event::Key { key, physical_key, pressed, repeat, modifiers, .. } = e else { return true };
+                let egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed,
+                    repeat,
+                    modifiers,
+                    ..
+                } = e
+                else {
+                    return true;
+                };
                 if *key != egui::Key::F1 && *physical_key != Some(egui::Key::F1) {
                     return true;
                 }
@@ -805,6 +973,25 @@ impl SuiteApp {
                 }
                 false
             });
+            // Ctrl+Shift+U: read the selection aloud, or stop (as in Inkwell PDF).
+            #[cfg(all(unix, not(target_os = "macos")))]
+            raw.events.retain(|e| {
+                let egui::Event::Key {
+                    key: egui::Key::U,
+                    pressed,
+                    repeat,
+                    modifiers,
+                    ..
+                } = e
+                else {
+                    return true;
+                };
+                if !(modifiers.ctrl && modifiers.shift) {
+                    return true;
+                }
+                self.read_toggle |= *pressed && !*repeat;
+                false
+            });
             if toggle {
                 self.ai.open = !self.ai.open;
             }
@@ -814,7 +1001,11 @@ impl SuiteApp {
 
     fn update_title(&mut self, ctx: &egui::Context) {
         let title = match self.tab(self.active) {
-            Some(t) if !t.is_page() => format!("{}{} — Craft Suite", t.title(), if t.dirty() { " •" } else { "" }),
+            Some(t) if !t.is_page() => format!(
+                "{}{} — Craft Suite",
+                t.title(),
+                if t.dirty() { " •" } else { "" }
+            ),
             _ => "Craft Suite".to_string(),
         };
         if title != self.title_sent {
@@ -839,7 +1030,9 @@ impl SuiteApp {
             }
         }
         if logo != self.logo_shown {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(logo.icon_data()))));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(
+                logo.icon_data(),
+            ))));
             if logo != self.saved.logo {
                 std::thread::spawn(move || crate::logo::set_desktop_icon(logo));
             }
@@ -855,7 +1048,9 @@ impl SuiteApp {
     }
 
     fn show_prompt(&mut self, ctx: &egui::Context) {
-        let Some(prompt) = self.prompt.take() else { return };
+        let Some(prompt) = self.prompt.take() else {
+            return;
+        };
         let mut keep = true;
         let modal = egui::Modal::new(egui::Id::new("craft_suite_prompt")).show(ctx, |ui| {
             ui.set_max_width(420.0);
@@ -866,25 +1061,44 @@ impl SuiteApp {
                         return;
                     };
                     let name = tab.title();
-                    ui.label(egui::RichText::new(format!("Do you want to save the changes to “{name}”?")).strong());
+                    ui.label(
+                        egui::RichText::new(format!(
+                            "Do you want to save the changes to “{name}”?"
+                        ))
+                        .strong(),
+                    );
                     ui.label("Your changes will be lost if you don't save them.");
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         if ui.button("Save").clicked() {
                             keep = false;
-                            let result = match self.tabs.iter_mut().find(|t| t.id == *id).map(|t| &mut t.content) {
+                            let result = match self
+                                .tabs
+                                .iter_mut()
+                                .find(|t| t.id == *id)
+                                .map(|t| &mut t.content)
+                            {
                                 Some(Content::Doc(doc)) => doc.save_for_close(),
                                 _ => Ok(true),
                             };
                             match result {
                                 Ok(true) => self.actions.push(Action::Close(*id)),
                                 Ok(false) => {}
-                                Err(e) => self.prompt = Some(Prompt::Message(format!("Couldn't save “{name}”: {e}"))),
+                                Err(e) => {
+                                    self.prompt = Some(Prompt::Message(format!(
+                                        "Couldn't save “{name}”: {e}"
+                                    )))
+                                }
                             }
                         }
                         if ui.button("Don't Save").clicked() {
                             keep = false;
-                            if let Some(Content::Doc(doc)) = self.tabs.iter_mut().find(|t| t.id == *id).map(|t| &mut t.content) {
+                            if let Some(Content::Doc(doc)) = self
+                                .tabs
+                                .iter_mut()
+                                .find(|t| t.id == *id)
+                                .map(|t| &mut t.content)
+                            {
                                 doc.discard();
                             }
                             self.remove(ui.ctx(), *id);
@@ -903,7 +1117,11 @@ impl SuiteApp {
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if ui.button("Review").on_hover_text("Show the first unsaved tab").clicked() {
+                        if ui
+                            .button("Review")
+                            .on_hover_text("Show the first unsaved tab")
+                            .clicked()
+                        {
                             keep = false;
                             if let Some(id) = ids.first() {
                                 self.active = *id;
@@ -926,7 +1144,10 @@ impl SuiteApp {
                     });
                 }
                 Prompt::ConfirmQuit(n) => {
-                    ui.label(egui::RichText::new(format!("Close Craft Suite and its {n} tabs?")).strong());
+                    ui.label(
+                        egui::RichText::new(format!("Close Craft Suite and its {n} tabs?"))
+                            .strong(),
+                    );
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
                         if ui.button("Close").clicked() {
@@ -956,13 +1177,16 @@ impl SuiteApp {
     }
 
     fn show_toast(&mut self, ui: &mut egui::Ui) {
-        let Some((text, since)) = &self.toast else { return };
+        let Some((text, since)) = &self.toast else {
+            return;
+        };
         let now = ui.input(|i| i.time);
         if now - since > 5.0 {
             self.toast = None;
             return;
         }
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(250));
         let text = text.clone();
         egui::Area::new(egui::Id::new("craft_suite_toast"))
             .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -36.0))
@@ -1001,37 +1225,45 @@ impl SuiteApp {
     }
 
     /// The active tab is running a full-screen slideshow.
-    fn presenting(&self) -> bool {
+    pub(crate) fn presenting(&self) -> bool {
         self.shown == Some(self.active)
             && matches!(self.tab(self.active).map(|t| &t.content), Some(Content::Doc(d)) if d.presenting())
     }
 
     /// Whether the window fills the screen (no edges to resize, no border).
     pub fn maximized(ctx: &egui::Context) -> bool {
-        ctx.input(|i| i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false))
+        ctx.input(|i| {
+            i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+        })
     }
 
     /// Without the desktop's title bar the window has no frame to resize it by: a press within
     /// a few points of the window's edge resizes it instead of reaching the tab or app under it.
     fn window_edges(&mut self, raw: &mut egui::RawInput) {
         let info = raw.viewports.get(&egui::ViewportId::ROOT);
-        let full = info.is_some_and(|i| i.maximized.unwrap_or(false) || i.fullscreen.unwrap_or(false));
-        let Some(screen) = raw.screen_rect else { return };
+        let full =
+            info.is_some_and(|i| i.maximized.unwrap_or(false) || i.fullscreen.unwrap_or(false));
+        let Some(screen) = raw.screen_rect else {
+            return;
+        };
         let mut resize = None;
         raw.events.retain(|e| match e {
             egui::Event::PointerMoved(p) => {
                 self.pointer = Some(*p);
                 true
             }
-            egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: true, .. } if !full => {
-                match edge_at(screen, *pos) {
-                    Some(dir) => {
-                        resize = Some(dir);
-                        false
-                    }
-                    None => true,
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                ..
+            } if !full => match edge_at(screen, *pos) {
+                Some(dir) => {
+                    resize = Some(dir);
+                    false
                 }
-            }
+                None => true,
+            },
             _ => true,
         });
         if resize.is_some() {
@@ -1052,9 +1284,21 @@ impl SuiteApp {
             ctx.set_cursor_icon(resize_cursor(dir));
         }
         let dark = crate::tabbar::is_dark(self, ctx);
-        let color = if dark { egui::Color32::from_gray(70) } else { egui::Color32::from_gray(170) };
-        let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("craft_suite_window_border")));
-        painter.rect_stroke(screen.shrink(0.5), 0.0, egui::Stroke::new(1.0, color), egui::StrokeKind::Middle);
+        let color = if dark {
+            egui::Color32::from_gray(70)
+        } else {
+            egui::Color32::from_gray(170)
+        };
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("craft_suite_window_border"),
+        ));
+        painter.rect_stroke(
+            screen.shrink(0.5),
+            0.0,
+            egui::Stroke::new(1.0, color),
+            egui::StrokeKind::Middle,
+        );
     }
 }
 
@@ -1075,9 +1319,13 @@ impl eframe::App for SuiteApp {
         // The window's close button: the suite decides (unsaved tabs), not the app on show.
         if let Some(info) = raw.viewports.get_mut(&egui::ViewportId::ROOT)
             && !self.allow_close
-            && info.events.iter().any(|e| matches!(e, egui::ViewportEvent::Close))
+            && info
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::ViewportEvent::Close))
         {
-            info.events.retain(|e| !matches!(e, egui::ViewportEvent::Close));
+            info.events
+                .retain(|e| !matches!(e, egui::ViewportEvent::Close));
             self.close_requested = true;
         }
         if self.integrated() && !self.presenting() {
@@ -1101,9 +1349,14 @@ impl eframe::App for SuiteApp {
         }
         let suite_zoom = self.suite_zoom();
         if self.shown == Some(self.active)
-            && let Some(Tab { content: Content::Doc(doc), .. }) = self.tabs.iter_mut().find(|t| t.id == self.active)
+            && let Some(Tab {
+                content: Content::Doc(doc),
+                ..
+            }) = self.tabs.iter_mut().find(|t| t.id == self.active)
         {
-            pinned_zoom(ctx, doc, suite_zoom, |doc| doc.raw_input_hook(ctx, raw, suite_zoom));
+            pinned_zoom(ctx, doc, suite_zoom, |doc| {
+                doc.raw_input_hook(ctx, raw, suite_zoom)
+            });
         }
     }
 
@@ -1152,11 +1405,14 @@ impl eframe::App for SuiteApp {
             self.begin_quit(ctx);
         }
         // WordCraft tabs whose Save prompt was answered (or File › Close chosen) close.
-        let done: Vec<u64> =
-            self.tabs.iter_mut().filter_map(|t| match &mut t.content {
+        let done: Vec<u64> = self
+            .tabs
+            .iter_mut()
+            .filter_map(|t| match &mut t.content {
                 Content::Doc(d) => d.close_confirmed().then_some(t.id),
                 _ => None,
-            }).collect();
+            })
+            .collect();
         for id in done {
             self.remove(ctx, id);
         }
@@ -1174,16 +1430,23 @@ impl eframe::App for SuiteApp {
                 }
                 prev.look = Some(look);
             }
-            let home = self.home_look.as_ref().map(|l| l.with_theme(self.theme_preference()));
+            let home = self
+                .home_look
+                .as_ref()
+                .map(|l| l.with_theme(self.theme_preference()));
             self.clock += 1;
             let clock = self.clock;
-            let target = self.tabs.iter_mut().find(|t| t.id == self.active).and_then(|tab| {
-                tab.last_active = clock;
-                match &tab.look {
-                    Some(look) if !tab.is_page() => Some(look.clone()),
-                    _ => home.clone(),
-                }
-            });
+            let target = self
+                .tabs
+                .iter_mut()
+                .find(|t| t.id == self.active)
+                .and_then(|tab| {
+                    tab.last_active = clock;
+                    match &tab.look {
+                        Some(look) if !tab.is_page() => Some(look.clone()),
+                        _ => home.clone(),
+                    }
+                });
             let face = crate::uifont::face(&self.settings.ui_font);
             if let (Some(target), Some(union)) = (&target, &self.font_union) {
                 target.restore_fonts(ctx, union, face.as_ref());
@@ -1196,7 +1459,11 @@ impl eframe::App for SuiteApp {
         }
         if let Some(look) = self.pending_look.take() {
             look.restore_options(ctx, self.suite_zoom());
-            if let Some(Tab { content: Content::Doc(doc), .. }) = self.tabs.iter_mut().find(|t| t.id == self.active) {
+            if let Some(Tab {
+                content: Content::Doc(doc),
+                ..
+            }) = self.tabs.iter_mut().find(|t| t.id == self.active)
+            {
                 doc.activated(ctx);
             }
         }
@@ -1217,7 +1484,10 @@ impl eframe::App for SuiteApp {
         {
             if self.zoom_applied == Some(zoom) && !self.zoom_override_logged {
                 self.zoom_override_logged = true;
-                log::warn!("an app set its own interface size ({}); the suite's ({zoom}) stands", ctx.zoom_factor());
+                log::warn!(
+                    "an app set its own interface size ({}); the suite's ({zoom}) stands",
+                    ctx.zoom_factor()
+                );
             }
             ctx.set_zoom_factor(zoom);
         }
@@ -1269,6 +1539,14 @@ impl eframe::App for SuiteApp {
             #[cfg(feature = "ai")]
             crate::ai::panel(self, ui, frame);
         }
+        #[cfg(feature = "ai")]
+        crate::ai::float_bar(self, ui.ctx());
+        #[cfg(all(feature = "ai", unix, not(target_os = "macos")))]
+        if std::mem::take(&mut self.read_toggle) {
+            crate::ai::toggle_read(self, ui.ctx());
+        }
+        #[cfg(all(feature = "ai", unix, not(target_os = "macos")))]
+        crate::ai::reading_pill(self, ui.ctx());
         let skipped = self.skip_frame;
         // The app's area, whose top row gets the window buttons with `buttons_in_app`.
         let mut app_area = ui.available_rect_before_wrap();
@@ -1280,17 +1558,31 @@ impl eframe::App for SuiteApp {
             let is_page = self.tab(active).map(|t| t.is_page());
             match is_page {
                 Some(true) => {
-                    if matches!(self.tab(active).map(|t| &t.content), Some(Content::Settings)) {
+                    if matches!(
+                        self.tab(active).map(|t| &t.content),
+                        Some(Content::Settings)
+                    ) {
                         crate::pages::settings(self, ui);
                     } else {
                         crate::pages::home(self, ui);
                     }
                 }
                 Some(false) => {
-                    if let Some(Tab { content: Content::Doc(doc), id, .. }) = self.tabs.iter_mut().find(|t| t.id == active) {
+                    if let Some(Tab {
+                        content: Content::Doc(doc),
+                        id,
+                        ..
+                    }) = self.tabs.iter_mut().find(|t| t.id == active)
+                    {
                         let id = *id;
                         if !presenting {
-                            crate::fontbar::show(&mut self.fontbar, &mut self.settings, id, doc, ui);
+                            crate::fontbar::show(
+                                &mut self.fontbar,
+                                &mut self.settings,
+                                id,
+                                doc,
+                                ui,
+                            );
                         }
                         app_area = ui.available_rect_before_wrap();
                         doc.set_title_bar_end(if buttons_in_app {
@@ -1352,7 +1644,13 @@ impl eframe::App for SuiteApp {
         self.settings.session = self
             .tabs
             .iter()
-            .filter_map(|t| t.path().map(|path| SavedTab { path, pinned: t.pinned, color: t.color }))
+            .filter_map(|t| {
+                t.path().map(|path| SavedTab {
+                    path,
+                    pinned: t.pinned,
+                    color: t.color,
+                })
+            })
             .collect();
         self.settings.save();
         if self.incoming.is_some() {
