@@ -33,7 +33,7 @@ CHECKS='
 12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_ROW_GAP);
 12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_TOP_GAP);
 13|suite/src/hosts.rs|app.services.displays = Some(Box::new(deck_display_count));
-13|suite/src/main.rs|hosts::set_suite_window(window.clone());
+13|suite/src/main.rs|hosts::set_suite_window(Box::new(move || window.available_monitors()
 14|suite/src/hosts.rs|hold_escapes(raw);
 14|suite/src/hosts.rs|give_back_escapes(ui.ctx());
 9|suite/src/main.rs|mod shot;

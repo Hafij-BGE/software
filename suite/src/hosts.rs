@@ -902,20 +902,21 @@ fn give_back_escapes(ctx: &egui::Context) {
 
 // ---- DeckCraft (upstream/deckcraft/apps/deckcraft/src/main.rs) -------------------------------
 
-/// The suite's window, kept when eframe creates it so Slide tabs can count the displays.
-static SUITE_WINDOW: std::sync::OnceLock<std::sync::Arc<winit::window::Window>> = std::sync::OnceLock::new();
+/// Counts the displays through the suite's window. Set once, from eframe's creation context. A
+/// closure, so this file doesn't name `winit` (a Linux-only dependency of the suite).
+type DisplayCounter = Box<dyn Fn() -> usize + Send + Sync>;
+static SUITE_DISPLAYS: std::sync::OnceLock<DisplayCounter> = std::sync::OnceLock::new();
 
-/// Keeps the suite's window for [`deck_display_count`]; called once, from eframe's creation context.
-pub fn set_suite_window(window: std::sync::Arc<winit::window::Window>) {
-    let _ = SUITE_WINDOW.set(window);
+/// Keeps the suite window's display counter for [`deck_display_count`].
+pub fn set_suite_window(count: DisplayCounter) {
+    let _ = SUITE_DISPLAYS.set(count);
 }
 
 /// How many displays are connected, as standalone DeckCraft counts them. Presenter View needs a
 /// second one; a host that can't tell (`None`) gets Presenter View even on one screen, where the
 /// window that ends up behind stalls the show: slides don't change and Esc doesn't end it.
 fn deck_display_count() -> Option<usize> {
-    let window = SUITE_WINDOW.get()?;
-    let n = window.available_monitors().collect::<std::collections::BTreeSet<_>>().len();
+    let n = SUITE_DISPLAYS.get()?();
     (n > 0).then_some(n)
 }
 
