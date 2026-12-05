@@ -32,6 +32,8 @@ pub struct WordTab {
     title_h: f32,
     /// WordCraft's size overrides and the same with the suite's top-row height, made once.
     sizes: Option<(std::sync::Arc<craft::theme::AppSizes>, std::sync::Arc<craft::theme::AppSizes>)>,
+    /// The suite's own right-click menu and selection toolbar, drawn instead of WordCraft's.
+    menus: crate::ctxmenu::WordMenus,
 }
 
 pub struct DeckTab {
@@ -456,7 +458,7 @@ impl Doc {
         match self {
             Doc::Word(t) => {
                 // The suite opens dropped files itself (`app.rs`); the runtime gets the app's input.
-                let _ = raw;
+                crate::ctxmenu::take_keys(&mut t.menus, raw);
                 // The runtime sets egui's zoom factor from the input's scale every frame. With the
                 // suite's one size it gets that size: WordCraft's own would undo the suite's each
                 // frame, and the two flipping back and forth shook the window.
@@ -570,7 +572,9 @@ impl Doc {
         match self {
             Doc::Word(t) => {
                 craft::ui::shell::embed::before_ui(ui.ctx(), frame);
+                crate::ctxmenu::before(&mut t.menus, &mut t.app, ui.ctx());
                 t.app.ui(ui);
+                crate::ctxmenu::after(&mut t.menus, &mut t.app, ui.ctx());
                 t.title_h = craft::ui::runtime::env::Env::of(ui).tokens.size.bar.title;
                 t.panels.pump_with(t.app.dialog_host_mut(), Some(frame));
             }
@@ -818,7 +822,7 @@ impl WordTab {
             let doc = app.session.blank_document();
             app.replace_startup_document(doc);
         }
-        WordTab { app, panels, title_h: 0.0, sizes: None }
+        WordTab { app, panels, title_h: 0.0, sizes: None, menus: Default::default() }
     }
 }
 
