@@ -33,6 +33,7 @@ mod geo;
 mod interact;
 mod keyboard;
 mod menus;
+pub use menus::{suite_cell_items, suite_cell_pick};
 mod quadrant;
 mod selection;
 mod show;

@@ -38,12 +38,18 @@ pub struct WordTab {
 
 pub struct DeckTab {
     app: deckcraft_ui_egui::SlideApp,
+    /// The native panels behind the file service DeckCraft reaches through its host.
+    panels: craft::dialogs::service::FilePanels,
+    /// The suite's own canvas menu, drawn instead of DeckCraft's.
+    menus: crate::ctxmenu::WordMenus,
 }
 
 pub struct GridTab {
     app: gridcraft_ui_egui::SheetApp,
     /// `SheetApp::setup_context_for_language` ran for this instance.
     context_ready: bool,
+    /// The suite's own cell menu, drawn instead of GridCraft's.
+    menus: crate::ctxmenu::WordMenus,
 }
 
 /// What closing a tab needs.
@@ -64,7 +70,7 @@ impl Doc {
         let doc = match kind {
             Kind::Word => Doc::Word(Box::new(WordTab::new(ctx))),
             Kind::Deck => {
-                let mut tab = DeckTab::new();
+                let mut tab = DeckTab::new(ctx);
                 if let Err(e) = tab.app.run("file.new", json!({})) {
                     log::warn!("new presentation: {e}");
                 }
@@ -83,7 +89,7 @@ impl Doc {
         let kind = Kind::for_path(path).ok_or_else(|| format!("no app in the suite opens {path}"))?;
         let mut doc = match kind {
             Kind::Word => Doc::Word(Box::new(WordTab::new(ctx))),
-            Kind::Deck => Doc::Deck(Box::new(DeckTab::new())),
+            Kind::Deck => Doc::Deck(Box::new(DeckTab::new(ctx))),
             Kind::Grid => Doc::Grid(Box::new(GridTab::new())),
             #[cfg(feature = "markd")]
             Kind::Mark => return Ok(Doc::Mark(Box::new(crate::markd::MarkTab::new(ctx, Some(path))))),
@@ -366,7 +372,7 @@ impl Doc {
                 };
             }
             Doc::Deck(t) => {
-                if (t.app.ui.brightness == deckcraft_ui_egui::theme::Brightness::Dark) != dark {
+                if (t.app.ui.brightness == deckcraft_ui_egui::Brightness::Dark) != dark {
                     let _ = t.app.run("view.dark", json!({ "on": dark }));
                 }
             }
@@ -474,10 +480,12 @@ impl Doc {
                 });
             }
             Doc::Deck(t) => {
+                crate::ctxmenu::take_keys(&mut t.menus, raw);
                 t.app.raw_input_hook(ctx, raw);
                 hold_escapes(raw);
             }
             Doc::Grid(t) => {
+                crate::ctxmenu::take_keys(&mut t.menus, raw);
                 t.app.raw_input_hook(ctx, raw);
                 hold_escapes(raw);
             }
@@ -580,11 +588,16 @@ impl Doc {
             }
             Doc::Deck(t) => {
                 give_back_escapes(ui.ctx());
+                crate::ctxmenu::deck_before(&mut t.app);
                 t.app.ui(ui);
+                crate::ctxmenu::deck_after(&mut t.menus, &mut t.app, ui.ctx());
+                t.panels.pump(Some(frame));
             }
             Doc::Grid(t) => {
                 give_back_escapes(ui.ctx());
+                crate::ctxmenu::grid_before(&mut t.app);
                 t.app.ui(ui);
+                crate::ctxmenu::grid_after(&mut t.menus, &mut t.app, ui.ctx());
             }
             #[cfg(feature = "markd")]
             Doc::Mark(t) => t.ui(ui, frame),
@@ -919,35 +932,52 @@ pub fn set_suite_window(count: DisplayCounter) {
 /// How many displays are connected, as standalone DeckCraft counts them. Presenter View needs a
 /// second one; a host that can't tell (`None`) gets Presenter View even on one screen, where the
 /// window that ends up behind stalls the show: slides don't change and Esc doesn't end it.
+#[allow(dead_code)]
 fn deck_display_count() -> Option<usize> {
     let n = SUITE_DISPLAYS.get()?();
     (n > 0).then_some(n)
 }
 
 impl DeckTab {
-    fn new() -> DeckTab {
-        let mut app = deckcraft_ui_egui::SlideApp::new(deckcraft_engine::Session::new(), deck_services());
-        if deck_prefs_enabled() {
-            if let Some(p) = deck_dir().map(|d| d.join("ui.json"))
-                && let Ok(bytes) = std::fs::read(&p)
-                && let Ok(ui) = serde_json::from_slice::<deckcraft_ui_egui::UiState>(&bytes)
-            {
-                app.ui = ui;
-            }
-            if let Some(p) = deck_dir().map(|d| d.join("prefs.json"))
-                && let Ok(bytes) = std::fs::read(&p)
-                && let Ok(prefs) = serde_json::from_slice::<deckcraft_engine::Prefs>(&bytes)
-            {
-                app.session.prefs = prefs;
-            }
-        }
+    fn new(ctx: &egui::Context) -> DeckTab {
+        // As DeckCraft's own `desktop_platform`: its host with a file service whose panels the tab
+        // pumps. The suite installed craft's runtime on the window already (`word_install_runtime`),
+        // so the app keeps to its own host (a Craft Suite hook in DeckCraft's `SlideApp::new`).
+        let wake = {
+            let ctx = ctx.clone();
+            craft::host::Wake::new(move || ctx.request_repaint())
+        };
+        let (service, panels) = craft::dialogs::service::FileService::new(wake);
+        let host = craft::host::Host::builder(craft::host::AppInfo {
+            id: "deckcraft",
+            name: deckcraft_ui_egui::os_window::name_for(deckcraft_ui_egui::os_window::identity()),
+            version: env!("CARGO_PKG_VERSION"),
+        })
+        .files(std::sync::Arc::new(service))
+        .build();
+        let install = craft::ui::runtime::InstallSpec::new(craft::host::target::ShellInfo::default(), std::sync::Arc::new(craft::window::system::SystemWindows));
+        // DeckCraft's settings (its UI state and preferences) in the suite's folder; the old
+        // ui.json and prefs.json there are read once.
+        let settings = if deck_prefs_enabled() { deck_dir().map_or(craft::settings::Location::Memory, craft::settings::Location::Dir) } else { craft::settings::Location::Memory };
+        // `DECKCRAFT_NO_AUDIO` plays media silently, as in DeckCraft itself.
+        let audio_out = std::env::var_os("DECKCRAFT_NO_AUDIO").is_none().then(|| Box::new(deck_audio::CpalOut::default()) as Box<dyn deckcraft_media::AudioOut>);
+        let platform = deckcraft_ui_egui::Platform {
+            install,
+            host,
+            settings,
+            intake: None,
+            audio_out,
+            control: None,
+            // The suite draws the window's frame and buttons.
+            frame: craft::window::policy::Frame::Native,
+            at_exit: None,
+        };
+        let mut app = deckcraft_ui_egui::SlideApp::new(ctx, platform).expect("DeckCraft starts");
         // AutoRecover stays off: DeckCraft keeps one recovery folder per user, and several
         // DeckCraft tabs reading and clearing it would recover (or discard) each other's files.
         app.session.recovery_dir = None;
         app.integrated_titlebar = false;
-        // Craft Suite: Presenter View only with a second display, as in DeckCraft itself.
-        app.services.displays = Some(Box::new(deck_display_count));
-        DeckTab { app }
+        DeckTab { app, panels, menus: Default::default() }
     }
 }
 
@@ -959,57 +989,8 @@ fn deck_dir() -> Option<std::path::PathBuf> {
     crate::settings::config_dir().map(|c| c.join("deckcraft"))
 }
 
-fn deck_save_prefs(app: &deckcraft_ui_egui::SlideApp) {
-    if !deck_prefs_enabled() {
-        return;
-    }
-    let Some(dir) = deck_dir() else { return };
-    let _ = std::fs::create_dir_all(&dir);
-    if let Ok(bytes) = serde_json::to_vec_pretty(&app.ui) {
-        let _ = std::fs::write(dir.join("ui.json"), bytes);
-    }
-    if let Ok(bytes) = serde_json::to_vec_pretty(&app.session.prefs) {
-        let _ = std::fs::write(dir.join("prefs.json"), bytes);
-    }
-}
-
-fn deck_services() -> deckcraft_ui_egui::Services {
-    deckcraft_ui_egui::Services {
-        pick_open: Some(Box::new(|purpose: &str| {
-            let d = rfd::FileDialog::new();
-            let d = match purpose {
-                "picture" => d.add_filter("Pictures", &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff"]),
-                "audio" => d.add_filter(
-                    "Audio",
-                    &["wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "oga", "opus", "aif", "aiff", "aifc", "caf", "wma", "weba", "mka"],
-                ),
-                "video" => d.add_filter("Video", &["mp4", "m4v", "mov", "webm", "mkv", "wmv"]),
-                _ => d
-                    .add_filter("Presentations", &["deckcraft", "pptx", "potx", "ppsx"])
-                    .add_filter("DeckCraft", &["deckcraft"])
-                    .add_filter("PowerPoint", &["pptx", "potx", "ppsx"])
-                    .add_filter("Outline", &["txt", "md"]),
-            };
-            d.pick_file().map(|p| p.to_string_lossy().to_string())
-        })),
-        pick_save: Some(Box::new(|name: &str| rfd::FileDialog::new().set_file_name(name).save_file().map(|p| p.to_string_lossy().to_string()))),
-        read: Some(Box::new(|p: &str| std::fs::read(p).map_err(|e| e.to_string()))),
-        write: Some(Box::new(|p: &str, b: &[u8]| std::fs::write(p, b).map_err(|e| e.to_string()))),
-        clipboard_image: Some(Box::new(|| {
-            let mut cb = arboard::Clipboard::new().ok()?;
-            let img = cb.get_image().ok()?;
-            let rgba = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned())?;
-            let mut out = Vec::new();
-            rgba.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).ok()?;
-            Some(out)
-        })),
-        // `DECKCRAFT_NO_AUDIO` plays media silently, as in DeckCraft itself.
-        audio_out: std::env::var_os("DECKCRAFT_NO_AUDIO")
-            .is_none()
-            .then(|| Box::new(deck_audio::CpalOut::default()) as Box<dyn deckcraft_media::AudioOut>),
-        ..Default::default()
-    }
-}
+/// DeckCraft keeps its settings itself now (its settings store saves them as they change).
+fn deck_save_prefs(_app: &deckcraft_ui_egui::SlideApp) {}
 
 // ---- GridCraft (upstream/gridcraft/apps/gridcraft/src/main.rs) -------------------------------
 
@@ -1021,7 +1002,7 @@ impl GridTab {
         app.watch_desktop_theme();
         app.after_engine();
         grid_load_prefs(&mut app);
-        GridTab { app, context_ready: false }
+        GridTab { app, context_ready: false, menus: Default::default() }
     }
 }
 

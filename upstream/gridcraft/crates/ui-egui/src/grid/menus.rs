@@ -119,58 +119,111 @@ pub(super) fn filter_menu(app: &mut SheetApp, ui: &mut egui::Ui, geo: &Geo, was_
 }
 
 /// Draws and dispatches the cell context menu, including Show Details when offered, clipboard and insert/format actions; closes on Esc or an outside press.
+/// Craft Suite: the cell menu's rows, (label, id) with "-" for a rule, for a host that draws the
+/// menu itself (`Chrome::own_cell_menu`). The same rows `context_menu` shows.
+pub fn suite_cell_items(app: &mut SheetApp) -> Vec<(&'static str, &'static str)> {
+    let insert_copied = insert_copied_item(app);
+    // On a cell with a link Excel offers to edit, open or remove it (#2120).
+    let link = app.session.active().and_then(|d| d.wb.active().and_then(|sh| sh.hyperlinks.get(&d.selection.active)).map(|l| l.target.clone()));
+    let mut items: Vec<(&'static str, &'static str)> = vec![
+        ("Cut", "edit.cut"),
+        ("Copy", "edit.copy"),
+        ("Paste", "edit.paste"),
+        ("Paste Special…", "ui:pasteSpecial"),
+        ("Paste Data…", "ui:pasteData"),
+        ("-", ""),
+        ("Insert…", "ui:insertCells"),
+        ("Delete…", "ui:deleteCells"),
+        ("Clear Contents", "edit.clearContents"),
+        ("-", ""),
+        ("Filter by Selected Cell's Value", "ui:filterValue"),
+        ("Sort A to Z", "data.sortAscending"),
+        ("Sort Z to A", "data.sortDescending"),
+        ("-", ""),
+        ("New Comment", "ui:newComment"),
+        ("New Note", "ui:newNote"),
+        ("-", ""),
+        ("Format Cells…", "ui:formatCells"),
+        ("Pick From Drop-down List…", "ui:pickList"),
+        ("Define Name…", "ui:defineName"),
+        ("Link…", "ui:insertLink"),
+    ];
+    if let Some(item) = insert_copied
+        && let Some(i) = items.iter().position(|(_, id)| *id == "ui:insertCells")
+    {
+        items.insert(i + 1, item);
+    }
+    if link.is_some()
+        && let Some(i) = items.iter().position(|(_, id)| *id == "ui:insertLink")
+    {
+        items.splice(i..=i, [("Edit Hyperlink…", "ui:insertLink"), ("Open Hyperlink", "ui:openLink"), ("Remove Hyperlink", "edit.clearHyperlinks")]);
+    }
+    if show_details_offered(app)
+        && let Some(i) = items.iter().position(|(_, id)| *id == "data.sortDescending")
+    {
+        items.insert(i + 1, ("-", ""));
+        items.insert(i + 2, ("Show Details", "pivot.showDetails"));
+    }
+    items
+}
+
+/// Craft Suite: runs the cell menu's row `id` (from `suite_cell_items`), as a click on it in
+/// `context_menu` does.
+pub fn suite_cell_pick(app: &mut SheetApp, ctx: &egui::Context, id: &str) {
+    let link = app.session.active().and_then(|d| d.wb.active().and_then(|sh| sh.hyperlinks.get(&d.selection.active)).map(|l| l.target.clone()));
+    match id {
+        "ui:pasteSpecial" => app.open_dialog("pasteSpecial", json!({})),
+        "ui:pasteData" => {
+            // Where Paste pastes: the selection's top-left cell.
+            let at = app.session.active().map(|d| d.selection.current().start.a1());
+            app.open_dialog("fromClipboard", json!({"at": at}));
+        }
+        "ui:insertPaste" => app.open_dialog("insertPaste", json!({})),
+        "ui:insertCells" => app.open_dialog("insertCells", json!({})),
+        "ui:deleteCells" => app.open_dialog("deleteCells", json!({})),
+        "ui:formatCells" => app.open_dialog("formatCells", json!({})),
+        "ui:newComment" => app.open_dialog("comment", json!({"threaded": true})),
+        "ui:newNote" => app.open_dialog("comment", json!({"threaded": false})),
+        "ui:defineName" => app.open_dialog("defineName", json!({})),
+        "ui:insertLink" => app.open_dialog("insertLink", json!({})),
+        "ui:openLink" => {
+            if let Some(target) = &link {
+                super::interact::follow_link(app, target);
+            }
+        }
+        "ui:pickList" => app.open_dialog("pickList", json!({})),
+        "ui:filterValue" => {
+            if let Some(d) = app.session.active() {
+                let a = d.selection.active;
+                let col = col_to_letters(a.col);
+                let params =
+                    d.wb.active().map(|sh| gridcraft_engine::cmd::data::filter_by_cell_params(&d.wb, sh, a, &col)).unwrap_or_else(|| json!({"column": col, "values": [], "blanks": true}));
+                let has = d.wb.active().is_some_and(|sh| sh.autofilter.is_some());
+                if !has {
+                    let _ = app.run("data.filter", json!({}));
+                }
+                app.run_or_alert("data.filterBy", params);
+            }
+        }
+        "edit.copy" | "edit.cut" => {
+            app.copy_to_clipboard(ctx, id);
+        }
+        "edit.paste" => app.paste_from_clipboard(),
+        other => app.run_or_alert(other, json!({})),
+    }
+}
+
 pub(super) fn context_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
+    // Craft Suite: the host draws it (`Chrome::own_cell_menu`).
+    if app.chrome.own_cell_menu {
+        return;
+    }
     let Some(at) = app.grid.context_menu else { return };
     let mut close = false;
     let resp = egui::Area::new(egui::Id::unique("cell_context")).fixed_pos(at).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             ui.set_min_width(200.0);
-            let insert_copied = insert_copied_item(app);
-            // On a cell with a link Excel offers to edit, open or remove it (#2120).
-            let link =
-                app.session.active().and_then(|d| d.wb.active().and_then(|sh| sh.hyperlinks.get(&d.selection.active)).map(|l| l.target.clone()));
-            let mut items: Vec<(&str, &str)> = vec![
-                ("Cut", "edit.cut"),
-                ("Copy", "edit.copy"),
-                ("Paste", "edit.paste"),
-                ("Paste Special…", "ui:pasteSpecial"),
-                ("Paste Data…", "ui:pasteData"),
-                ("-", ""),
-                ("Insert…", "ui:insertCells"),
-                ("Delete…", "ui:deleteCells"),
-                ("Clear Contents", "edit.clearContents"),
-                ("-", ""),
-                ("Filter by Selected Cell's Value", "ui:filterValue"),
-                ("Sort A to Z", "data.sortAscending"),
-                ("Sort Z to A", "data.sortDescending"),
-                ("-", ""),
-                ("New Comment", "ui:newComment"),
-                ("New Note", "ui:newNote"),
-                ("-", ""),
-                ("Format Cells…", "ui:formatCells"),
-                ("Pick From Drop-down List…", "ui:pickList"),
-                ("Define Name…", "ui:defineName"),
-                ("Link…", "ui:insertLink"),
-            ];
-            if let Some(item) = insert_copied
-                && let Some(i) = items.iter().position(|(_, id)| *id == "ui:insertCells")
-            {
-                items.insert(i + 1, item);
-            }
-            if link.is_some()
-                && let Some(i) = items.iter().position(|(_, id)| *id == "ui:insertLink")
-            {
-                items.splice(
-                    i..=i,
-                    [("Edit Hyperlink…", "ui:insertLink"), ("Open Hyperlink", "ui:openLink"), ("Remove Hyperlink", "edit.clearHyperlinks")],
-                );
-            }
-            if show_details_offered(app)
-                && let Some(i) = items.iter().position(|(_, id)| *id == "data.sortDescending")
-            {
-                items.insert(i + 1, ("-", ""));
-                items.insert(i + 2, ("Show Details", "pivot.showDetails"));
-            }
+            let items = suite_cell_items(app);
             let lang = crate::i18n::current(ui.ctx());
             for (label, id) in items {
                 if label == "-" {
@@ -179,48 +232,7 @@ pub(super) fn context_menu(app: &mut SheetApp, ui: &mut egui::Ui) {
                 }
                 if ui.add(egui::Button::new(lang.tr(label)).frame_when_inactive(false).min_size(vec2(190.0, 20.0))).clicked() {
                     close = true;
-                    match id {
-                        "ui:pasteSpecial" => app.open_dialog("pasteSpecial", json!({})),
-                        "ui:pasteData" => {
-                            // Where Paste pastes: the selection's top-left cell.
-                            let at = app.session.active().map(|d| d.selection.current().start.a1());
-                            app.open_dialog("fromClipboard", json!({"at": at}));
-                        }
-                        "ui:insertPaste" => app.open_dialog("insertPaste", json!({})),
-                        "ui:insertCells" => app.open_dialog("insertCells", json!({})),
-                        "ui:deleteCells" => app.open_dialog("deleteCells", json!({})),
-                        "ui:formatCells" => app.open_dialog("formatCells", json!({})),
-                        "ui:newComment" => app.open_dialog("comment", json!({"threaded": true})),
-                        "ui:newNote" => app.open_dialog("comment", json!({"threaded": false})),
-                        "ui:defineName" => app.open_dialog("defineName", json!({})),
-                        "ui:insertLink" => app.open_dialog("insertLink", json!({})),
-                        "ui:openLink" => {
-                            if let Some(target) = &link {
-                                super::interact::follow_link(app, target);
-                            }
-                        }
-                        "ui:pickList" => app.open_dialog("pickList", json!({})),
-                        "ui:filterValue" => {
-                            if let Some(d) = app.session.active() {
-                                let a = d.selection.active;
-                                let col = col_to_letters(a.col);
-                                let params =
-                                    d.wb.active()
-                                        .map(|sh| gridcraft_engine::cmd::data::filter_by_cell_params(&d.wb, sh, a, &col))
-                                        .unwrap_or_else(|| json!({"column": col, "values": [], "blanks": true}));
-                                let has = d.wb.active().is_some_and(|sh| sh.autofilter.is_some());
-                                if !has {
-                                    let _ = app.run("data.filter", json!({}));
-                                }
-                                app.run_or_alert("data.filterBy", params);
-                            }
-                        }
-                        "edit.copy" | "edit.cut" => {
-                            app.copy_to_clipboard(ui.ctx(), id);
-                        }
-                        "edit.paste" => app.paste_from_clipboard(),
-                        other => app.run_or_alert(other, json!({})),
-                    }
+                    suite_cell_pick(app, ui.ctx(), id);
                 }
             }
         });

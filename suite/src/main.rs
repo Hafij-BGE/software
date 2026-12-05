@@ -55,6 +55,18 @@ mod deck_src {
 mod grid_src {
     pub mod print;
 }
+/// WordCraft's `prefs.rs` asks whether this run is a Nightly launcher profile: the suite never is.
+mod launch_profile {
+    pub struct Profile;
+    impl Profile {
+        pub fn is_nightly(&self) -> bool {
+            false
+        }
+    }
+    pub fn current() -> &'static Profile {
+        &Profile
+    }
+}
 use deck_src::audio as deck_audio;
 use grid_src::print as grid_print;
 use word_src::{prefs as word_prefs, region as word_region};

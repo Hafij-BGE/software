@@ -107,7 +107,8 @@ pub(crate) struct DialogRequest {
 
 impl SlideApp {
     /// Queues an open for the main window's dialog pump.
-    pub(crate) fn open_dialog(&mut self, id: &str, params: Value) {
+    /// Opens dialog `id` (Craft Suite: public, for the menu the suite draws).
+    pub fn open_dialog(&mut self, id: &str, params: Value) {
         self.dialogs.requests.push(DialogRequest { id: id.into(), params });
     }
 }

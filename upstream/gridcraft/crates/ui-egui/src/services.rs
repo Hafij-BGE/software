@@ -64,10 +64,13 @@ pub struct Chrome {
     /// Room the host keeps at the right end of the title bar for its own window buttons (0 by
     /// default). The title bar's controls end before it.
     pub title_bar_end: f32,
+    /// Craft Suite: the host draws the cell menu itself (`suite_cell_items`, `suite_cell_pick`);
+    /// a right-click only asks for it (`GridState::context_menu`).
+    pub own_cell_menu: bool,
 }
 
 impl Default for Chrome {
     fn default() -> Self {
-        Chrome { title_bar: true, file_tab: true, title_bar_end: 0.0 }
+        Chrome { title_bar: true, file_tab: true, title_bar_end: 0.0, own_cell_menu: false }
     }
 }

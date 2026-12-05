@@ -32,10 +32,22 @@ CHECKS='
 11|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(FONT_BOX_GAP);
 12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_ROW_GAP);
 12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_TOP_GAP);
-13|suite/src/hosts.rs|app.services.displays = Some(Box::new(deck_display_count));
+13|upstream/deckcraft/crates/ui-egui/src/app/playback.rs|WindowHost::of(ctx).monitors().len()
 13|suite/src/main.rs|hosts::set_suite_window(Box::new(move || window.available_monitors()
 14|suite/src/hosts.rs|hold_escapes(raw);
 14|suite/src/hosts.rs|give_back_escapes(ui.ctx());
+15|upstream/deckcraft/crates/ui-egui/src/app.rs|Err(craft::ui::runtime::InstallError::AlreadyInstalled) => {}
+15|upstream/deckcraft/crates/ui-egui/src/app.rs|input.host = Some(std::sync::Arc::new(self.host.clone()));
+15|upstream/deckcraft/crates/ui-egui/src/lib.rs|pub quit_confirmed: bool
+15|suite/src/hosts.rs|t.panels.pump(Some(frame));
+16|suite/src/ctxmenu.rs|pub fn take_keys
+16|suite/src/hosts.rs|crate::ctxmenu::after(&mut t.menus, &mut t.app, ui.ctx());
+17|upstream/deckcraft/crates/ui-egui/src/canvas/context_menu.rs|if app.own_canvas_menu {
+17|upstream/deckcraft/crates/ui-egui/src/lib.rs|pub own_menu_at: Option<egui::Pos2>,
+17|upstream/gridcraft/crates/ui-egui/src/grid/menus.rs|if app.chrome.own_cell_menu {
+17|upstream/gridcraft/crates/ui-egui/src/grid/menus.rs|pub fn suite_cell_pick(
+17|suite/src/hosts.rs|crate::ctxmenu::deck_after(&mut t.menus, &mut t.app, ui.ctx());
+17|suite/src/hosts.rs|crate::ctxmenu::grid_after(&mut t.menus, &mut t.app, ui.ctx());
 9|suite/src/main.rs|mod shot;
 9|suite/src/shot.rs|CRAFT_SUITE_SCREENSHOT
 '

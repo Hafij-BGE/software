@@ -94,8 +94,13 @@ impl SlideApp {
         let Platform { mut install, host, settings: location, intake, audio_out, control, frame, at_exit } = platform;
         install.jobs = Some(host.jobs_shared().clone());
         let fonts = ui_fonts().ui_language(host.language_code());
-        embed::install(ctx, install, &fonts)?;
-        host.clone().install(ctx);
+        // Craft Suite: a host that embeds the app (several apps in one window) installed the
+        // runtime already; the app then hands its own host in each frame's input instead.
+        match embed::install(ctx, install, &fonts) {
+            Ok(_) => host.clone().install(ctx),
+            Err(craft::ui::runtime::InstallError::AlreadyInstalled) => {}
+            Err(error) => return Err(error.into()),
+        }
 
         let mut options = craft::settings::OpenOptions::<crate::settings::DeckSettings>::new(location);
         #[cfg(not(target_arch = "wasm32"))]
@@ -196,6 +201,9 @@ impl SlideApp {
             integrated_titlebar: !matches!(frame, craft::window::policy::Frame::Native),
             // Craft Suite: host hooks (see lib.rs).
             title_bar_end: 0.0,
+            quit_confirmed: false,
+            own_canvas_menu: false,
+            own_menu_at: None,
             new_file_format: "deckcraft",
             backstage: None,
             pending_urls: Vec::new(),
@@ -230,7 +238,7 @@ impl SlideApp {
     /// Holds the close request until dirty presentations have passed the closing guard.
     pub fn close_decision(&mut self) -> embed::CloseDecision {
         let dirty: Vec<_> = self.session.documents().iter().filter(|doc| doc.is_dirty()).map(|doc| doc.uid).collect();
-        if !dirty.is_empty() && !self.quit_allowed() {
+        if !dirty.is_empty() && !self.quit_allowed() && !self.quit_confirmed {
             if self.dialogs.closing.is_none() {
                 self.show = None;
                 self.start_closing(craft::quit::CloseScope::Quit, dirty);
@@ -372,7 +380,8 @@ impl SlideApp {
             root.values.set(craft::ui::primitives::FlagMark::Wave);
             root.values.set(super::state::editor_zoom_scheme(ctx.pixels_per_point()));
             let mut input = FrameInput::new(root).commands(commands);
-            input.host = craft::host::Host::try_of_ctx(ctx);
+            // Craft Suite: the app's own host, also where another app's host is the window's.
+            input.host = Some(std::sync::Arc::new(self.host.clone()));
             input
         });
     }

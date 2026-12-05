@@ -39,7 +39,7 @@ rfd = "0.17"
 arboard = { version = "3.6", default-features = false, features = ["image-data", "wayland-data-control"] }
 pollster = "0.4"
 cpal = "0.16"
-craft-print = { git = "https://github.com/storytold/craft-libs", rev = "a3e0b5a9440d18f19422a9dca13516747b7d3181" }
+craft-print = { git = "https://github.com/storytold/craft-libs", rev = "8fa4db64a9bb943520259ea95331a303ba788f21", features = ["ui"] }
 tempfile = "3"
 
 # Ask AI (src/ai): HTTPS to the AI providers and the system keyring for their keys. Only with the

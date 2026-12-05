@@ -227,6 +227,14 @@ pub struct SlideApp {
     /// Craft Suite: room a host that embeds the app keeps at the right end of the title bar for its
     /// own window buttons (0 by default). The title bar's controls end before it.
     pub title_bar_end: f32,
+    /// Craft Suite: the host already asked Save / Don't Save for the dirty presentations, so the
+    /// window closes without DeckCraft's own closing prompt.
+    pub quit_confirmed: bool,
+    /// Craft Suite: the host draws the canvas menu itself; a right-click only leaves its point in
+    /// `own_menu_at` (with `squiggles.menu_word` and the edit-points vertex set as for the menu).
+    pub own_canvas_menu: bool,
+    /// Craft Suite: where the canvas menu was asked for, when `own_canvas_menu` is on.
+    pub own_menu_at: Option<egui::Pos2>,
     /// Craft Suite: the format Save suggests for a presentation that has no file yet: "deckcraft"
     /// (the default) or "pptx". A host that sets one default for its apps changes it.
     pub new_file_format: &'static str,

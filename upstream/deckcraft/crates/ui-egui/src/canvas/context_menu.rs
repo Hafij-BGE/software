@@ -25,6 +25,13 @@ pub(crate) fn show(app: &mut SlideApp, ui: &mut Ui, canvas: &Response, ask: Opti
         let view = app.canvas_view;
         app.squiggles.menu_word = app.session.active().and_then(|st| app.squiggles.word_at(st, view.to_doc(at), 4.0 / view.zoom));
     }
+    // Craft Suite: the host draws it (`own_canvas_menu`).
+    if app.own_canvas_menu {
+        if let Some(menu) = app.canvas_menu.take() {
+            app.own_menu_at = Some(menu.at);
+        }
+        return;
+    }
     let Some(menu) = &app.canvas_menu else { return };
     let at = menu.at;
     let mut open = true;
