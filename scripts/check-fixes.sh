@@ -30,8 +30,6 @@ CHECKS='
 8|upstream/deckcraft/crates/engine/src/suite_presets.rs|Craft Suite
 8|upstream/wordcraft/crates/ui-egui/src/lib.rs|Stock Images and Online Pictures
 11|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(FONT_BOX_GAP);
-12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_ROW_GAP);
-12|upstream/wordcraft/crates/ui-egui/src/ribbon/home.rs|ui.add_space(RIBBON_TOP_GAP);
 13|upstream/deckcraft/crates/ui-egui/src/app/playback.rs|WindowHost::of(ctx).monitors().len()
 13|suite/src/main.rs|hosts::set_suite_window(Box::new(move || window.available_monitors()
 14|suite/src/hosts.rs|hold_escapes(raw);
