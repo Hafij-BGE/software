@@ -24,6 +24,8 @@ egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"
 ttf-parser = "0.25"
 # Craft Suite: icons and stock pictures shared by the suite apps.
 craft-gallery = { workspace = true, features = ["ui"] }
+craft-i18n = { workspace = true }
+sys-locale = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
@@ -40,6 +42,7 @@ skrifa = { workspace = true }
 # kittest's own dev-dependencies do not propagate; tests need both font features explicitly.
 egui = { workspace = true, features = ["default_fonts", "monochrome_emoji_fonts"] }
 egui_kittest = { workspace = true, features = ["wgpu", "snapshot", "eframe"] }
+memory-stats = "1.2.0"
 
 [build-dependencies]
 serde_json = { workspace = true }

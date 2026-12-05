@@ -89,6 +89,8 @@ pub struct UiState {
     /// Design Ideas › Show me design ideas automatically: the Designer opens itself for a new
     /// picture, or for a new slide once it has a title and content.
     pub design_ideas_auto: bool,
+    /// Interface language: [`crate::i18n::AUTO`] (follow the system) or a language code (`de`).
+    pub language: String,
 }
 
 impl Default for UiState {
@@ -121,6 +123,7 @@ impl Default for UiState {
             comment_focus: None,
             qat: qat::defaults(),
             design_ideas_auto: true,
+            language: crate::i18n::AUTO.into(),
         }
     }
 }
@@ -162,6 +165,13 @@ impl UiState {
             self.format_tab = d.format_tab;
         }
         self.pane = self.pane.filter(short);
+        // A language code this build doesn't offer (a release's catalogs in a local build, a newer
+        // version's) is kept and follows the system until it is offered; anything else is reset.
+        self.language = match crate::i18n::normalize_pref(&self.language) {
+            Some(code) => code.into(),
+            None if crate::i18n::well_formed_code(&self.language) => self.language.to_ascii_lowercase(),
+            None => crate::i18n::AUTO.into(),
+        };
         self.recent.retain(|p| !p.is_empty() && p.len() <= 4096 && !p.contains('\0'));
         self.recent.dedup();
         self.recent.truncate(RECENT_MAX);

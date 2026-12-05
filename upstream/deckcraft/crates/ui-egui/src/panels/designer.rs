@@ -178,7 +178,7 @@ pub(super) fn designer(app: &mut SlideApp, ui: &mut Ui) {
         egui::Frame::NONE.fill(t.hover).corner_radius(CornerRadius::same(4)).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Designer opened because {why}."));
-                close = ui.small_button("Dismiss").clicked();
+                close = ui.small_button(tl!("Dismiss")).clicked();
             });
         });
         if close {
@@ -186,9 +186,9 @@ pub(super) fn designer(app: &mut SlideApp, ui: &mut Ui) {
         }
         ui.add_space(6.0);
     }
-    Text::new(Word::plain("Pick a design for this slide. Ideas are generated on your device.")).shade(Shade::Muted).show(ui);
+    Text::new(Word::plain(tl!("Pick a design for this slide. Ideas are generated on your device."))).shade(Shade::Muted).show(ui);
     // Craft Suite: Show me design ideas automatically.
-    ui.checkbox(&mut app.ui.design_ideas_auto, "Show me design ideas automatically");
+    ui.checkbox(&mut app.ui.design_ideas_auto, tl!("Show me design ideas automatically"));
     let Some(st) = app.session.active() else { return };
     let doc = st.doc.clone();
     let slide = st.selection.slide;
@@ -203,7 +203,7 @@ pub(super) fn designer(app: &mut SlideApp, ui: &mut Ui) {
     let thumbs = Thumbnails::in_context(ui.ctx(), "deckcraft.ideas", ThumbnailOptions::new());
     let found = ideas::ideas_for(&source.doc, source.slide);
     if found.is_empty() {
-        Text::new(Word::plain("Add a title with a picture or some text to get layout ideas.")).shade(Shade::Muted).show(ui);
+        Text::new(Word::plain(tl!("Add a title with a picture or some text to get layout ideas."))).shade(Shade::Muted).show(ui);
     }
     let mut events = Vec::new();
     let mut hover = None;
@@ -261,7 +261,7 @@ pub(super) fn designer(app: &mut SlideApp, ui: &mut Ui) {
         events.extend(grid(ui, Word::plain("Presentation colours"), "variants", &colours, &source, &thumbs));
     }
     if !themes.is_empty() {
-        Text::new(Word::plain("Themes (whole presentation)")).shade(Shade::Muted).show(ui);
+        Text::new(Word::plain(tl!("Themes (whole presentation)"))).shade(Shade::Muted).show(ui);
         events.extend(grid(ui, Word::plain("Presentation themes"), "themes", &themes, &source, &thumbs));
     }
     for event in events {
