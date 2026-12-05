@@ -37,6 +37,8 @@ pub struct WebAi {
     /// Where the view goes this frame (set while the Web tab is drawn).
     area: Option<egui::Rect>,
     rect_sent: Option<PxRect>,
+    /// Text for the prompt box sent before the view existed: it goes in once the site loads.
+    pending: Option<String>,
     visible_sent: bool,
     pub error: Option<String>,
 }
@@ -53,7 +55,13 @@ impl WebAi {
             match markd::parent_of(frame) {
                 Ok(parent) => {
                     let px = markd::to_px(rect, ui.ctx().pixels_per_point());
-                    markd::send(Cmd::CreateWeb { id: VIEW, parent, rect: px, url: url.to_string(), init: include_str!("web_bridge.js").to_string() });
+                    let mut init = include_str!("web_bridge.js").to_string();
+                    if let Some(text) = self.pending.take() {
+                        // Inserted once, on the site's own page (not a sign-in page), when its box shows.
+                        let pending = serde_json::json!({ "text": text, "origin": origin_of(url), "id": format!("{:x}", now_id()) });
+                        init = format!("window.__craftAiPending = {pending};\n{init}");
+                    }
+                    markd::send(Cmd::CreateWeb { id: VIEW, parent, rect: px, url: url.to_string(), init });
                     self.created = true;
                     self.rect_sent = Some(px);
                     self.visible_sent = true;
@@ -75,12 +83,14 @@ impl WebAi {
     }
 
     /// Puts `text` into the site's prompt box, and on the clipboard in case the site has none.
-    pub fn insert(&self, ctx: &egui::Context, text: &str) {
+    pub fn insert(&mut self, ctx: &egui::Context, text: &str) {
         let text: String = text.chars().take(MAX_SEND).collect();
         ctx.copy_text(text.clone());
         if self.created {
             let js = serde_json::Value::from(text.as_str());
-            markd::send(Cmd::Eval(VIEW, format!("window.__craftAi && window.__craftAi.insert({js})")));
+            markd::send(Cmd::Eval(VIEW, format!("window.__craftAi && window.__craftAi.insertSoon({js})")));
+        } else {
+            self.pending = Some(text);
         }
     }
 
@@ -112,4 +122,15 @@ impl WebAi {
             markd::send(Cmd::Unfocus(VIEW));
         }
     }
+}
+
+/// "https://gemini.google.com" of a site's start page.
+fn origin_of(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    let host = rest.split('/').next().unwrap_or(rest);
+    format!("https://{host}")
+}
+
+fn now_id() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos())
 }

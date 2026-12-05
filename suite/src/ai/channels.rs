@@ -121,11 +121,20 @@ pub struct Config {
     pub web: bool,
     /// The Web tab's site (a name from `web::SITES`).
     pub web_site: String,
+    /// Where the Web tab saves downloads; empty: the system's Downloads folder.
+    pub web_download_dir: String,
+    /// A finished Web download opens: in a suite tab when an app here opens it, else in the
+    /// system's app for it.
+    pub web_open_downloads: bool,
+    /// Ask AI items under the right-click menu of a selection (Ask AI, Explain, Summarize, …).
+    pub float_bar: bool,
+    /// Read aloud's Piper voice (a file stem in Inkwell PDF's voices); empty: Amy, else the first.
+    pub read_voice: String,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into() }
+        Config { enabled: true, private: true, channels: Vec::new(), rests: HashMap::new(), panel_width: 380.0, web: false, web_site: "Gemini".into(), web_download_dir: String::new(), web_open_downloads: true, float_bar: true, read_voice: String::new() }
     }
 }
 

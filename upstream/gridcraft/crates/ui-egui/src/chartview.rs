@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use egui::epaint::{PathShape, PathStroke};
 use egui::{Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, StrokeKind, pos2, vec2};
-use gridcraft_chart::{HAlign, Prim, VAlign};
+use gridcraft_chart::{ChartLabels, HAlign, Prim, VAlign};
 use gridcraft_engine::model::{Anchor, ObjKind, ObjRef, ShapeKind, Sheet, Workbook};
 
 use crate::SheetApp;
@@ -39,7 +39,8 @@ pub fn paint_chart(p: &Painter, rect: Rect, wb: &Workbook, sheet: usize, chart: 
     let origin = rect.center() - vec2(w * z, h * z) / 2.0;
     let data = gridcraft_chart::resolve(wb, sheet, chart);
     let m = EguiMeasure { painter: p, z };
-    let prims = gridcraft_chart::render(chart, &data, w, h, &m);
+    let labels = ChartLabels { cumulative: crate::i18n::current(p.ctx()).tr("Cumulative %") };
+    let prims = gridcraft_chart::render_with_labels(chart, &data, w, h, &m, &labels);
     paint_prims(&p.with_clip_rect(rect.intersect(p.clip_rect())), origin, &prims, z);
 }
 
@@ -254,7 +255,8 @@ fn render_chart(p: &Painter, z: f32, wb: &Workbook, si: usize, ch: &gridcraft_en
     tests::RENDERS.with(|c| c.set(c.get() + 1));
     let data = gridcraft_chart::resolve(wb, si, ch);
     let m = EguiMeasure { painter: p, z };
-    gridcraft_chart::render(ch, &data, ch.anchor.width, ch.anchor.height, &m)
+    let labels = ChartLabels { cumulative: crate::i18n::current(p.ctx()).tr("Cumulative %") };
+    gridcraft_chart::render_with_labels(ch, &data, ch.anchor.width, ch.anchor.height, &m, &labels)
 }
 
 /// The primitives of chart `ci` of sheet `si`: from the frame cache when the workbook, zoom and
@@ -739,7 +741,9 @@ fn turn_shape(shape: &mut egui::Shape, c: Pos2, deg: f32) {
     use egui::Shape;
     let t = |q: &mut Pos2| *q = crate::frame::turn(*q, c, deg);
     match shape {
-        Shape::Noop | Shape::Callback(_) | Shape::Band(_) => {}
+        // Craft Suite: PaintChunk is new in the suite's egui (WordCraft's and DeckCraft's revision); a chart
+        // draws none, so there is nothing to turn.
+        Shape::Noop | Shape::Callback(_) | Shape::Band(_) | Shape::PaintChunk(_) => {}
         Shape::Vec(v) => v.iter_mut().for_each(|s| turn_shape(s, c, deg)),
         Shape::Circle(k) => t(&mut k.center),
         Shape::Ellipse(e) => {

@@ -1,188 +1,239 @@
-use super::galleries::shapes_gallery;
-use super::home::layout_menu;
+use super::galleries::{layout_gallery, shapes_gallery};
 use super::view::zoom_menu;
-use super::{
-    CornerRadius, Icon, Rect, Sense, SlideApp, Stroke, Tokens, Ui, big, big_button, big_button_ex, enabled, group, json, menu_item, run, tip, vec2,
-};
+use super::{Icon, SlideApp, states};
+use craft::keymap::CommandRef;
+use craft::menu::ribbon::{RibbonGroup, RibbonRow};
+use craft::pages::ui::TableSizePicker;
+use craft::ui::buttons::{Arrangement, Button, SplitButton, SplitMenu};
+use craft::ui::contract::{Bind, BodyCx, Entry, Props as _, Show as _, ShowContainer as _, TooltipSpec, Trigger};
+use craft::ui::display::Divider;
+use craft::ui::menu::{Menu, MenuItem};
+use craft::ui::popover::Popover;
+use craft::ui::runtime::access::PopupKind;
+use craft::ui::runtime::commands;
+use deckcraft_engine::ToolKind;
+use egui::Ui;
+use serde_json::json;
 
-/// Photo Album is a split button: the main click starts a new album, the arrow edits one.
 fn photo_album_button(app: &mut SlideApp, ui: &mut Ui) {
-    let en = enabled(app, "insert.photoAlbum");
-    let (main, arrow) = big_button_ex(ui, Icon::Picture, "Photo\nAlbum", en, true, false);
-    let _ = main.clone().on_hover_text(tip("insert.photoAlbum", "Photo Album…"));
-    main.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, en, "Photo Album…"));
-    if let Some(a) = &arrow {
-        let _ = a.clone().on_hover_text("Photo Album options");
-        a.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, en, "Photo Album options"));
-    }
-    if main.clicked() {
-        run(app, "insert.photoAlbum", json!({}));
-    }
-    if let Some(a) = arrow {
-        egui::Popup::menu(&a).show(|ui| {
-            menu_item(app, ui, Icon::Picture, "New Photo Album…", "insert.photoAlbum", json!({}));
-            menu_item(app, ui, Icon::Picture, "Edit Photo Album…", "insert.photoAlbumEdit", json!({}));
-        });
+    let entries = [
+        Entry::new("insert.photoAlbum", tl!("New Photo Album…")).enabled(commands::resolve(ui.ctx(), "insert.photoAlbum").enabled),
+        Entry::new("insert.photoAlbumEdit", tl!("Edit Photo Album…")).enabled(commands::resolve(ui.ctx(), "insert.photoAlbumEdit").enabled),
+    ];
+    let picked = SplitButton::command("insert.photoAlbum", SplitMenu::Entries(&entries))
+        .label(tl!("Photo Album"))
+        .icon(Icon::Picture.id())
+        .arrangement(Arrangement::Stacked)
+        .arrow_label(tl!("Photo Album options"))
+        .show(ui);
+    if let Some(id) = picked.chosen {
+        let _ = app.run(id, json!({}));
     }
 }
 
-// ---------- Insert ----------
-
-pub(super) fn insert(app: &mut SlideApp, ui: &mut Ui) {
-    group(ui, |ui| {
-        let (main, arrow) = big_button_ex(ui, Icon::NewSlide, "New\nSlide", enabled(app, "slide.new"), true, false);
-        if main.clicked() {
-            run(app, "slide.new", json!({}));
-        }
-        if let Some(a) = arrow {
-            egui::Popup::menu(&a).width(420.0).show(|ui| layout_menu(app, ui, "slide.new"));
-        }
+/// Opens the groups for inserting slide content.
+pub(crate) fn insert(app: &mut SlideApp, row: &mut RibbonRow<'_>) {
+    row.group(RibbonGroup::new("slides", tl!("Slides"), Icon::NewSlide.id().into()), |ui| {
+        SplitButton::<()>::command("slide.new", SplitMenu::Body(Box::new(|ui, cx| layout_gallery(app, ui, cx, "slide.new"))))
+            .icon(Icon::NewSlide.id())
+            .arrangement(Arrangement::Stacked)
+            .arrow_label(crate::i18n::fmt(tl!("{name} options"), &[("name", crate::i18n::t_flat("New Slide").as_str())]))
+            .show(ui);
     });
-    group(ui, |ui| {
-        let r = big_button(ui, Icon::Table, "Table", enabled(app, "insert.table"));
-        egui::Popup::menu(&r).show(|ui| {
-            if let Some((rr, cc)) = table_grid_picker(ui) {
-                run(app, "insert.table", json!({"rows": rr, "cols": cc}));
-                ui.close();
-            }
-            ui.separator();
-            if ui.button("Insert Table…").clicked() {
-                app.dialog = Some(crate::dialogs::Dialog::new("table"));
-                ui.close();
-            }
-            if ui.button("Draw Table").clicked() {
-                app.session.set_tool(deckcraft_engine::ToolKind::Shape { preset: deckcraft_engine::tools::DRAW_TABLE.into() });
-                ui.close();
-            }
-        });
+    row.group(RibbonGroup::new("tables", tl!("Tables"), Icon::Table.id().into()), |ui| {
+        let button = Button::new(tl!("Table"))
+            .icon(Icon::Table.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.table").enabled)
+            .show(ui);
+        Menu::new(crate::i18n::fmt(tl!("{name} options"), &[("name", tl!("Table"))])).opened_by(&button.response, Trigger::Click).show(
+            ui,
+            |ui, cx| {
+                if let Some((rows, columns)) = TableSizePicker::new(tl!("Insert Table")).show(ui).picked {
+                    let _ = app.run("insert.table", json!({"rows": rows, "cols": columns}));
+                    cx.request_close();
+                }
+                Divider::horizontal().show(ui);
+                if MenuItem::new(tl!("Insert Table…")).show(ui).ran {
+                    app.open_dialog("table", json!({}));
+                    cx.request_close();
+                }
+                MenuItem::command(states::tool_ref(&ToolKind::Shape { preset: deckcraft_engine::tools::DRAW_TABLE.into() }, false))
+                    .label(tl!("Draw Table"))
+                    .show(ui);
+            },
+        );
     });
-    group(ui, |ui| {
-        let r = big_button(ui, Icon::Picture, "Pictures", enabled(app, "insert.picture"));
-        egui::Popup::menu(&r).show(|ui| {
-            menu_item(app, ui, Icon::Picture, "This Device…", "app.insertPictureDialog", json!({}));
-            menu_item(app, ui, Icon::Picture, "Stock Images…", "app.stockImages", json!({}));
-            menu_item(app, ui, Icon::Link, "Online Pictures…", "app.onlinePictures", json!({}));
+    row.group(RibbonGroup::new("pictures", tl!("Images"), Icon::Picture.id().into()), |ui| {
+        // Craft Suite: Pictures offers this device, the shared Stock Images and Online Pictures.
+        let pictures = Button::new(tl!("Pictures"))
+            .icon(Icon::Picture.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.picture").enabled)
+            .popup(PopupKind::Menu)
+            .show(ui);
+        Menu::new(tl!("Pictures options")).opened_by(&pictures.response, Trigger::Click).show(ui, |ui, cx| {
+            for (label, command) in
+                [(tl!("This Device…"), "app.insertPictureDialog"), (tl!("Stock Images…"), "app.stockImages"), (tl!("Online Pictures…"), "app.onlinePictures")]
+            {
+                if MenuItem::new(label).show(ui).ran {
+                    let _ = app.run(command, json!({}));
+                    cx.request_close();
+                }
+            }
         });
         photo_album_button(app, ui);
-        let r = big_button(ui, Icon::Screenshot, "Screenshot", false);
-        let _ = r.on_hover_text("Screenshot (not available yet)");
+        Button::new(tl!("Screenshot"))
+            .icon(Icon::Screenshot.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(false)
+            .tooltip(TooltipSpec::new(tl!("Screenshot")).disabled_text(tl!("Screenshot (not available yet)")))
+            .show(ui);
     });
-    group(ui, |ui| {
-        let r = big_button(ui, Icon::Shapes, "Shapes", enabled(app, "shape.insert"));
-        egui::Popup::menu(&r).show(|ui| {
-            if let Some(p) = shapes_gallery(ui) {
-                app.session.set_tool(deckcraft_engine::ToolKind::Shape { preset: p.to_string() });
+    row.group(RibbonGroup::new("illustrations", "Illustrations", Icon::Shapes.id().into()), |ui| {
+        let shapes = Button::new(tl!("Shapes"))
+            .icon(Icon::Shapes.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "shape.insert").enabled)
+            .popup(PopupKind::Menu)
+            .show(ui);
+        Menu::new(tl!("Shapes")).opened_by(&shapes.response, Trigger::Click).show(ui, |ui, cx| {
+            if let Some(preset) = shapes_gallery(ui, cx) {
+                let tool = states::tool_ref(&ToolKind::Shape { preset: preset.into() }, false);
+                let _ = app.run(&tool.id, tool.params);
+                cx.request_close();
             }
         });
-        let r = big_button(ui, Icon::Icons, "Icons", enabled(app, "insert.icon"));
-        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(460.0).show(|ui| icon_library(app, ui));
-        big(app, ui, Icon::SmartArt, "Diagram", "app.dialog", json!({"id": "smartart"}));
-        let r = big_button(ui, Icon::Chart, "Chart", enabled(app, "insert.chart"));
-        egui::Popup::menu(&r).show(|ui| {
-            for k in chart_menu_types() {
-                if k.is_none() {
-                    ui.separator();
-                }
-                if let Some(k) = k
-                    && ui.button(k.label()).clicked()
-                {
-                    run(app, "insert.chart", json!({"type": format!("{k:?}")}));
-                }
-            }
+        let icons = Button::new(tl!("Icons"))
+            .icon(Icon::Icons.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.icon").enabled)
+            .popup(PopupKind::Dialog)
+            .show(ui);
+        Popover::new(tl!("Icons"), Bind::kept()).overlay(|overlay| overlay.opened_by(&icons.response, Trigger::Click)).show(ui, |ui, cx| {
+            icons_popup(app, ui, cx);
         });
-    });
-    group(ui, |ui| {
-        let r = big_button(ui, Icon::Zoom, "Zoom", enabled(app, "insert.zoom"));
-        egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).width(300.0).show(|ui| zoom_menu(app, ui));
-        big(app, ui, Icon::Link, "Link", "app.dialog", json!({"id": "hyperlink"}));
-        let r = big_button(ui, Icon::Action, "Action", enabled(app, "insert.actionButton"));
-        egui::Popup::menu(&r).show(|ui| {
-            for k in ["back", "forward", "beginning", "end", "home", "information", "return", "movie", "document", "sound", "help", "custom"] {
-                if ui.button(format!("Action Button: {k}")).clicked() {
-                    run(app, "insert.actionButton", json!({"kind": k}));
-                }
-            }
-            ui.separator();
-            let has_sel = app.session.active().is_some_and(|s| !s.selection.shapes.is_empty());
-            if ui.add_enabled(has_sel, egui::Button::new("Action Settings…")).clicked() {
-                app.dialog = Some(crate::dialogs::Dialog::new("action"));
-            }
-        });
-    });
-    group(ui, |ui| {
-        big(app, ui, Icon::Comment, "Comment", "app.dialog", json!({"id": "comment"}));
-    });
-    group(ui, |ui| {
-        big(app, ui, Icon::TextBox, "Text\nBox", "insert.textBox", json!({}));
-        big(app, ui, Icon::HeaderFooter, "Header &\nFooter", "app.dialog", json!({"id": "headerFooter"}));
-        let r = big_button(ui, Icon::WordArt, "Decorative Text", enabled(app, "insert.wordArt"));
-        egui::Popup::menu(&r).show(|ui| {
-            for i in 0..6 {
-                if ui.button(format!("Decorative Text style {}", i + 1)).clicked() {
-                    run(app, "insert.wordArt", json!({"style": i}));
-                }
-            }
-        });
-        big(app, ui, Icon::DateTime, "Date &\nTime", "insert.dateTime", json!({}));
-        big(app, ui, Icon::SlideNumber, "Slide\nNumber", "insert.slideNumber", json!({}));
-    });
-    group(ui, |ui| {
-        big(app, ui, Icon::Equation, "Equation", "app.dialog", json!({"id": "equation"}));
-        big(app, ui, Icon::Symbol, "Symbol", "app.dialog", json!({"id": "symbol"}));
-    });
-    group(ui, |ui| {
-        big(app, ui, Icon::Video, "Video", "app.insertVideoDialog", json!({}));
-        big(app, ui, Icon::Audio, "Audio", "app.insertAudioDialog", json!({}));
-    });
-}
-
-/// Hover-to-size table grid. Returns (rows, cols) when clicked.
-pub fn table_grid_picker(ui: &mut Ui) -> Option<(usize, usize)> {
-    let t = Tokens::get(ui.ctx());
-    let id = ui.scope_id().with("tgrid");
-    let mut hover: (usize, usize) = ui.data_mut(|d| d.get_temp(id).unwrap_or((0, 0)));
-    let cell = 16.0;
-    let label = if hover.0 > 0 { format!("{}x{} Table", hover.1, hover.0) } else { "Insert Table".into() };
-    ui.label(label);
-    let (rect, resp) = ui.allocate_exact_size(vec2(10.0 * (cell + 2.0), 8.0 * (cell + 2.0)), Sense::click());
-    if let Some(p) = resp.hover_pos() {
-        let c = ((p.x - rect.min.x) / (cell + 2.0)).floor() as usize + 1;
-        let r = ((p.y - rect.min.y) / (cell + 2.0)).floor() as usize + 1;
-        hover = (r.min(8), c.min(10));
-    }
-    for r in 0..8 {
-        for c in 0..10 {
-            let cr = Rect::from_min_size(rect.min + vec2(c as f32 * (cell + 2.0), r as f32 * (cell + 2.0)), vec2(cell, cell));
-            let on = r < hover.0 && c < hover.1;
-            ui.painter().rect(
-                cr,
-                CornerRadius::ZERO,
-                if on { t.accent.gamma_multiply(0.3) } else { t.card },
-                Stroke::new(1.0, if on { t.accent } else { t.border }),
-                egui::StrokeKind::Inside,
-            );
+        Button::command(CommandRef::with_params("app.dialog", json!({"id": "smartart"})))
+            .label(tl!("Diagram"))
+            .icon(Icon::SmartArt.id())
+            .arrangement(Arrangement::Stacked)
+            .show(ui);
+        let chart = Button::new(tl!("Chart"))
+            .icon(Icon::Chart.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.chart").enabled)
+            .popup(PopupKind::Menu)
+            .show(ui);
+        let entries: Vec<_> = chart_menu_types()
+            .into_iter()
+            .map(|kind| match kind {
+                Some(kind) => Entry::new(format!("{kind:?}"), kind.label()),
+                None => Entry::separator(),
+            })
+            .collect();
+        if let Some(kind) = Menu::new("Chart types").opened_by(&chart.response, Trigger::Click).pick(ui, &entries).picked {
+            let _ = app.run("insert.chart", json!({"type": kind}));
         }
-    }
-    ui.data_mut(|d| d.insert_temp(id, hover));
-    if resp.clicked() && hover.0 > 0 { Some(hover) } else { None }
+    });
+    row.group(RibbonGroup::new("links", tl!("Links"), Icon::Link.id().into()), |ui| {
+        let zoom = Button::new(tl!("Zoom"))
+            .icon(Icon::Zoom.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.zoom").enabled)
+            .popup(PopupKind::Dialog)
+            .show(ui);
+        Popover::new("Zoom destinations", Bind::kept()).overlay(|overlay| overlay.opened_by(&zoom.response, Trigger::Click)).show(ui, |ui, cx| {
+            zoom_menu(app, ui, cx);
+        });
+        Button::command(CommandRef::with_params("app.dialog", json!({"id": "hyperlink"})))
+            .label(tl!("Link"))
+            .icon(Icon::Link.id())
+            .arrangement(Arrangement::Stacked)
+            .show(ui);
+        let action = Button::new(tl!("Action"))
+            .icon(Icon::Action.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.actionButton").enabled)
+            .popup(PopupKind::Menu)
+            .show(ui);
+        Menu::new(crate::i18n::fmt(tl!("{name} options"), &[("name", tl!("Action"))])).opened_by(&action.response, Trigger::Click).show(
+            ui,
+            |ui, cx| {
+                for kind in ["back", "forward", "beginning", "end", "home", "information", "return", "movie", "document", "sound", "help", "custom"] {
+                    MenuItem::command(CommandRef::with_params("insert.actionButton", json!({"kind": kind})))
+                        .label(crate::i18n::fmt(tl!("Action Button: {kind}"), &[("kind", kind)]))
+                        .show(ui);
+                }
+                Divider::horizontal().show(ui);
+                let has_selection = app.session.active().is_some_and(|s| !s.selection.shapes.is_empty());
+                if MenuItem::new(tl!("Action Settings…")).enabled(has_selection).show(ui).ran {
+                    app.open_dialog("action", json!({}));
+                    cx.request_close();
+                }
+            },
+        );
+    });
+    row.group(RibbonGroup::new("comments", tl!("Comments"), Icon::Comment.id().into()), |ui| {
+        Button::command(CommandRef::with_params("app.dialog", json!({"id": "comment"})))
+            .label(tl!("Comment"))
+            .icon(Icon::Comment.id())
+            .arrangement(Arrangement::Stacked)
+            .show(ui);
+    });
+    row.group(RibbonGroup::new("text", tl!("Text"), Icon::TextBox.id().into()), |ui| {
+        Button::command("insert.textBox").icon(Icon::TextBox.id()).arrangement(Arrangement::Stacked).show(ui);
+        Button::command(CommandRef::with_params("app.dialog", json!({"id": "headerFooter"})))
+            .label(crate::i18n::t_flat("Header & Footer"))
+            .icon(Icon::HeaderFooter.id())
+            .arrangement(Arrangement::Stacked)
+            .show(ui);
+        let decorative = Button::new(tl!("Decorative Text"))
+            .icon(Icon::WordArt.id())
+            .arrangement(Arrangement::Stacked)
+            .enabled(commands::resolve(ui.ctx(), "insert.wordArt").enabled)
+            .show(ui);
+        Menu::new("Decorative Text styles").opened_by(&decorative.response, Trigger::Click).show(ui, |ui, _| {
+            for style in 0..6 {
+                MenuItem::command(CommandRef::with_params("insert.wordArt", json!({"style": style})))
+                    .label(crate::i18n::fmt(tl!("Decorative Text style {n}"), &[("n", (style + 1).to_string().as_str())]))
+                    .show(ui);
+            }
+        });
+        Button::command("insert.dateTime").icon(Icon::DateTime.id()).arrangement(Arrangement::Stacked).show(ui);
+        Button::command("insert.slideNumber").icon(Icon::SlideNumber.id()).arrangement(Arrangement::Stacked).show(ui);
+    });
+    row.group(RibbonGroup::new("symbols", tl!("Symbols"), Icon::Symbol.id().into()), |ui| {
+        for (id, icon, label) in [("equation", Icon::Equation, "Equation"), ("symbol", Icon::Symbol, "Symbol")] {
+            Button::command(CommandRef::with_params("app.dialog", json!({"id": id})))
+                .label(tl!(label))
+                .icon(icon.id())
+                .arrangement(Arrangement::Stacked)
+                .show(ui);
+        }
+    });
+    row.group(RibbonGroup::new("media", tl!("Media"), Icon::Video.id().into()), |ui| {
+        Button::command("app.insertVideoDialog").label(tl!("Video")).icon(Icon::Video.id()).arrangement(Arrangement::Stacked).show(ui);
+        Button::command("app.insertAudioDialog").label(tl!("Audio")).icon(Icon::Audio.id()).arrangement(Arrangement::Stacked).show(ui);
+    });
 }
 
-/// Insert › Icons: the shared 5,500-icon gallery (search, categories). One click inserts the
-/// icon as an editable shape; the full Stock Images window is one more click away.
-fn icon_library(app: &mut SlideApp, ui: &mut Ui) {
+fn icons_popup(app: &mut SlideApp, ui: &mut Ui, cx: &mut BodyCx<'_>) {
+    // Craft Suite: the shared 5,500-icon gallery (search, categories) instead of the Lucide set.
+    // One click inserts the icon as an editable shape; the full Stock Images window is one more
+    // click away.
     let mut picked = None;
-    ui.allocate_ui(vec2(440.0, 400.0), |ui| {
-        ui.set_min_size(vec2(440.0, 400.0));
+    ui.allocate_ui(egui::vec2(440.0, 400.0), |ui| {
+        ui.set_min_size(egui::vec2(440.0, 400.0));
         picked = app.icon_picker.show(ui);
     });
-    ui.separator();
-    if ui.button("More in Stock Images…").clicked() {
-        run(app, "app.stockImages", json!({"tab": "icons"}));
-        ui.close();
+    Divider::horizontal().show(ui);
+    if Button::new(tl!("More in Stock Images…")).show(ui).clicked() {
+        let _ = app.run("app.stockImages", json!({"tab": "icons"}));
+        cx.request_close();
     }
     if let Some(icon) = picked {
-        run(app, "insert.icon", json!({"name": icon.id, "source": "gallery"}));
-        ui.close();
+        let _ = app.run("insert.icon", json!({"name": icon.id, "source": "gallery"}));
+        cx.request_close();
     }
 }
 

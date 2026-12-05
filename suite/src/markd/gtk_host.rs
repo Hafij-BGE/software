@@ -173,6 +173,13 @@ fn create_web(id: u64, parent: u64, rect: PxRect, url: &str, init: String) -> Re
                 }
                 wry::NewWindowResponse::Deny
             })
+            // Without these WebKitGTK drops the site's downloads (Gemini's Export › Download):
+            // they go to ~/Downloads (wry picks the name, never overwriting).
+            .with_download_started_handler(|_, path| super::web_download_path(path))
+            .with_download_completed_handler(|url, path, ok| {
+                let file = path.map(|p| p.display().to_string()).unwrap_or(url);
+                super::web_downloaded(file, ok);
+            })
             .with_devtools(cfg!(debug_assertions))
             .with_bounds(bounds(rect))
             .with_url(url)

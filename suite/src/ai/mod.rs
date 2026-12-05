@@ -21,6 +21,8 @@ mod context;
 mod keys;
 mod markdown;
 mod panel;
+#[cfg(all(unix, not(target_os = "macos")))]
+pub mod read_aloud;
 mod router;
 mod settings_ui;
 mod stats;
@@ -32,7 +34,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-pub use panel::{BUTTON_W, bar_button, panel};
+pub use panel::{BUTTON_W, bar_button, float_bar, panel, send_selection};
+#[cfg(all(unix, not(target_os = "macos")))]
+pub use panel::{reading_pill, toggle_read};
 pub use settings_ui::settings_card;
 
 use crate::app::{Content, SuiteApp};
@@ -88,8 +92,25 @@ pub struct Chat {
     pub scroll: bool,
 }
 
+/// The Ask AI items under the right-click menu, after a right-click on a selection in tab `tab`.
+pub struct Float {
+    pub at: egui::Pos2,
+    pub tab: u64,
+    /// Where it was drawn last pass.
+    pub rect: Option<egui::Rect>,
+    /// The app's context menu it hangs under, once found.
+    pub menu: Option<egui::LayerId>,
+    /// Passes left to find that menu.
+    pub wait: u8,
+}
+
 pub struct Ai {
     pub config: Config,
+    /// The Ask AI items under the right-click menu of a selection.
+    pub float: Option<Float>,
+    /// Read aloud (Piper).
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub reader: read_aloud::Reader,
     saved: Config,
     pub keys: keys::Keys,
     pub open: bool,
@@ -114,6 +135,9 @@ impl Ai {
         let (tx, rx) = channel();
         let keys = if config.enabled || !config.channels.is_empty() { keys::Keys::start() } else { keys::Keys::start_idle() };
         Ai {
+            float: None,
+            #[cfg(all(unix, not(target_os = "macos")))]
+            reader: read_aloud::Reader::default(),
             saved: config.clone(),
             config,
             keys,
@@ -133,7 +157,15 @@ impl Ai {
 
     pub fn chat(&mut self, id: u64, kind: Kind) -> &mut Chat {
         let private = self.config.private;
-        let chat = self.chats.entry(id).or_insert_with(|| Chat { kind, msgs: Vec::new(), input: String::new(), pending: None, private, data: None, scroll: false });
+        let chat = self.chats.entry(id).or_insert_with(|| Chat {
+            kind,
+            msgs: Vec::new(),
+            input: String::new(),
+            pending: None,
+            private,
+            data: None,
+            scroll: false,
+        });
         chat.kind = kind;
         chat
     }
@@ -185,7 +217,10 @@ impl Ai {
                     && let Some(ch) = self.config.channels.iter_mut().find(|c| c.id == channel)
                     && ch.model.trim().is_empty()
                 {
-                    let pick = list.iter().find(|m| m.contains("flash") && !m.contains("lite") && !m.contains("image") && !m.contains("preview")).or(list.first());
+                    let pick = list
+                        .iter()
+                        .find(|m| m.contains("flash") && !m.contains("lite") && !m.contains("image") && !m.contains("preview"))
+                        .or(list.first());
                     if let Some(m) = pick {
                         ch.model = m.clone();
                     }
@@ -199,7 +234,9 @@ impl Ai {
     }
 
     pub fn find_models(&mut self, ctx: &egui::Context, id: &str) {
-        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else { return };
+        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
         let key = self.keys.get(id).unwrap_or("").to_string();
         self.finding.insert(id.to_string());
         let (tx, ctx) = (self.tx.clone(), ctx.clone());
@@ -207,7 +244,9 @@ impl Ai {
     }
 
     pub fn test(&mut self, ctx: &egui::Context, id: &str) {
-        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else { return };
+        let Some(ch) = self.config.channels.iter().find(|c| c.id == id).cloned() else {
+            return;
+        };
         let Some(key) = self.keys.get(id).map(str::to_string) else {
             self.tests.insert(id.to_string(), Some(Err("Add the key first.".into())));
             return;

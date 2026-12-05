@@ -274,7 +274,9 @@ fn templates(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette, tile_w: f32) {
 /// One template: its picture (or a blank page of its app), title and category.
 fn template_tile(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette, i: usize, size: Vec2) -> egui::Response {
     let ctx = ui.ctx().clone();
-    let Some(t) = app.templates.items().get(i) else { return ui.label("") };
+    let Some(t) = app.templates.items().get(i) else {
+        return ui.label("");
+    };
     let (kind, title, category, credit, thumb_path) = (t.kind, t.title.clone(), t.category.clone(), t.credit.clone(), t.thumbnail.clone());
     let texture = thumb_path.and_then(|p| app.templates.thumbnail(&ctx, &p));
     let (rect, resp) = ui.allocate_exact_size(vec2(size.x, size.y + 48.0), Sense::click());
@@ -596,14 +598,18 @@ fn elided(ui: &Ui, text: &str, size: f32, color: Color32, max_w: f32) -> Arc<Gal
 /// `/home/me/Documents` as `~/Documents`.
 fn tilde(dir: &str) -> String {
     match std::env::var("HOME") {
-        Ok(home) if !home.is_empty() && dir.starts_with(&home) => format!("~{}", &dir[home.len()..]),
+        Ok(home) if !home.is_empty() && dir.starts_with(&home) => {
+            format!("~{}", &dir[home.len()..])
+        }
         _ => dir.to_string(),
     }
 }
 
 /// When a file last changed, as "3 hours ago" or a date.
 fn modified(path: &Path) -> String {
-    let Some(t) = std::fs::metadata(path).and_then(|m| m.modified()).ok() else { return String::new() };
+    let Some(t) = std::fs::metadata(path).and_then(|m| m.modified()).ok() else {
+        return String::new();
+    };
     let secs = SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
     let plural = |n: u64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
     match secs {
@@ -928,6 +934,7 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
         });
     });
 
+    let mut show_intro = false;
     card(ui, pal, "Behaviour", "", |ui| {
         grid(ui, "behaviour", |ui| {
             let s = &mut app.settings;
@@ -953,6 +960,9 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
             ui.vertical(|ui| {
                 ui.checkbox(&mut s.restore_tabs, "Reopen the files that were open last time");
                 ui.checkbox(&mut s.check_updates_on_start, "Check for updates");
+                if ui.button("Show the introduction").clicked() {
+                    show_intro = true;
+                }
             });
             ui.end_row();
 
@@ -980,6 +990,9 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
                     ("Ctrl+Alt+Insert", "New tab"),
                     ("Ctrl+Alt+F4", "Close the tab"),
                     ("Ctrl+Alt+Home", "Home page"),
+                    ("F1", "Open or close Ask AI"),
+                    ("Shift+F1", "Put the selected text into Ask AI (its box, or the Web site's prompt box)"),
+                    ("Ctrl+Shift+U", "Read the selected text aloud, or stop (Piper voices from Inkwell PDF)"),
                 ] {
                     ui.label(RichText::new(format!("{keys}: {what}")).size(12.5));
                 }
@@ -987,6 +1000,9 @@ fn settings_body(app: &mut SuiteApp, ui: &mut Ui, pal: &Palette) {
             ui.end_row();
         });
     });
+    if show_intro {
+        app.intro = Some(0);
+    }
 
     #[cfg(feature = "ai")]
     crate::ai::settings_card(app, ui, pal);

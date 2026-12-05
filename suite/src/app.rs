@@ -145,6 +145,14 @@ pub struct SuiteApp {
     pub tabbar: crate::tabbar::TabBarState,
     /// A short message at the bottom of the window, and when it appeared.
     toast: Option<(String, f64)>,
+    /// The introduction's page while it's open (src/intro.rs).
+    pub intro: Option<usize>,
+    /// Shift+F1 was pressed: the selection goes to Ask AI in this frame's `ui`.
+    #[cfg(feature = "ai")]
+    pub ai_send_selection: bool,
+    /// Ctrl+Shift+U was pressed: read aloud on or off (next `ui`).
+    #[cfg(feature = "ai")]
+    pub read_toggle: bool,
     /// Where the pointer last was (window edges resize it when the suite draws the title bar).
     pointer: Option<egui::Pos2>,
     /// A press on a window edge: resize from there (sent from `logic`).
@@ -214,6 +222,8 @@ fn texture(ctx: &egui::Context, name: &str, png: &[u8]) -> Option<egui::TextureH
 
 impl SuiteApp {
     pub fn new(ctx: &egui::Context, settings: Settings, request: Request, incoming: Option<Receiver<instance::Message>>) -> SuiteApp {
+        // The first start shows the introduction.
+        let intro = (!settings.intro_seen).then_some(0);
         let mut icons = HashMap::new();
         let mut big_icons = HashMap::new();
         for k in Kind::APPS.into_iter().chain([Kind::Home, Kind::Settings]) {
@@ -258,6 +268,11 @@ impl SuiteApp {
             title_sent: String::new(),
             tabbar: Default::default(),
             toast: None,
+            intro,
+            #[cfg(feature = "ai")]
+            ai_send_selection: false,
+            #[cfg(feature = "ai")]
+            read_toggle: false,
             pointer: None,
             pending_resize: None,
             decorations_sent: None,
@@ -528,11 +543,15 @@ impl SuiteApp {
                 }
             }
             Action::MoveTo { id, target, after } => {
-                let (Some(a), Some(b)) = (self.tab(id), self.tab(target)) else { return };
+                let (Some(a), Some(b)) = (self.tab(id), self.tab(target)) else {
+                    return;
+                };
                 if id == target || !self.same_group(a, b) {
                     return;
                 }
-                let Some(from) = self.index_of(id) else { return };
+                let Some(from) = self.index_of(id) else {
+                    return;
+                };
                 let tab = self.tabs.remove(from);
                 let to = self.index_of(target).map(|i| if after { i + 1 } else { i }).unwrap_or(self.tabs.len());
                 self.tabs.insert(to.min(self.tabs.len()), tab);
@@ -546,6 +565,33 @@ impl SuiteApp {
                 if let Some(t) = self.tab_mut(id) {
                     t.color = color;
                 }
+            }
+        }
+    }
+
+    /// The Ask AI Web view's downloads: tells the views' thread the folder, and opens or reports
+    /// the files it finished.
+    #[cfg(all(feature = "ai", feature = "markd"))]
+    fn web_downloads(&mut self, ctx: &egui::Context) {
+        let dir = Some(self.ai.config.web_download_dir.trim()).filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+        if let Ok(mut d) = crate::markd::WEB_DOWNLOAD_DIR.lock()
+            && *d != dir
+        {
+            *d = dir;
+        }
+        let mut done = std::mem::take(&mut *crate::markd::WEB_DOWNLOADS.lock().unwrap_or_else(|e| e.into_inner()));
+        done.dedup(); // a view made again adds its handlers again
+        for (file, saved) in done {
+            if !saved {
+                self.message(ctx, format!("The download failed: {file}"));
+            } else if !self.ai.config.web_open_downloads {
+                self.message(ctx, format!("Downloaded to {file}"));
+            } else if Kind::for_path(&file).is_some() {
+                self.open(ctx, &file);
+                self.message(ctx, format!("Downloaded and opened: {file}"));
+            } else {
+                crate::system::open(&file);
+                self.message(ctx, format!("Downloaded: {file}"));
             }
         }
     }
@@ -598,7 +644,9 @@ impl SuiteApp {
     }
 
     fn close(&mut self, ctx: &egui::Context, id: u64) {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else {
+            return;
+        };
         let check = match &mut tab.content {
             Content::Doc(doc) => doc.check_close(),
             _ => CloseCheck::Now,
@@ -710,7 +758,9 @@ impl SuiteApp {
             };
             let mut new = Some(new);
             raw.events.retain(|e| {
-                let egui::Event::Key { key: egui::Key::N, pressed, modifiers, .. } = e else { return true };
+                let egui::Event::Key { key: egui::Key::N, pressed, modifiers, .. } = e else {
+                    return true;
+                };
                 if !(modifiers.ctrl && !modifiers.alt && !modifiers.shift) {
                     return true;
                 }
@@ -725,7 +775,9 @@ impl SuiteApp {
             return;
         }
         raw.events.retain(|e| {
-            let egui::Event::Key { key, pressed, modifiers, .. } = e else { return true };
+            let egui::Event::Key { key, pressed, modifiers, .. } = e else {
+                return true;
+            };
             if !(modifiers.ctrl && modifiers.alt) {
                 return true;
             }
@@ -745,6 +797,48 @@ impl SuiteApp {
             false
         });
         self.actions.extend(actions);
+        // F1: opens and closes the Ask AI panel (no app uses F1). Not during a slideshow.
+        #[cfg(feature = "ai")]
+        if self.ai.config.enabled && !self.presenting() {
+            let (mut toggle, mut send) = (false, false);
+            raw.events.retain(|e| {
+                let egui::Event::Key { key, physical_key, pressed, repeat, modifiers, .. } = e else {
+                    return true;
+                };
+                if *key != egui::Key::F1 && *physical_key != Some(egui::Key::F1) {
+                    return true;
+                }
+                let first = *pressed && !*repeat;
+                // Alt is ignored: some X11 setups report it held on every key (a stray Mod1), which
+                // made Shift+F1 look like Shift+Alt+F1. Ctrl+F1 stays with the apps.
+                if modifiers.ctrl || modifiers.command || modifiers.mac_cmd {
+                    return true;
+                }
+                if !modifiers.shift {
+                    toggle |= first;
+                } else {
+                    // Shift+F1: the selection goes to Ask AI (its chat box, or the Web site's prompt box).
+                    send |= first;
+                }
+                false
+            });
+            // Ctrl+Shift+U: read the selection aloud, or stop (as in Inkwell PDF).
+            #[cfg(all(unix, not(target_os = "macos")))]
+            raw.events.retain(|e| {
+                let egui::Event::Key { key: egui::Key::U, pressed, repeat, modifiers, .. } = e else {
+                    return true;
+                };
+                if !(modifiers.ctrl && modifiers.shift) {
+                    return true;
+                }
+                self.read_toggle |= *pressed && !*repeat;
+                false
+            });
+            if toggle {
+                self.ai.open = !self.ai.open;
+            }
+            self.ai_send_selection |= send;
+        }
     }
 
     fn update_title(&mut self, ctx: &egui::Context) {
@@ -790,7 +884,9 @@ impl SuiteApp {
     }
 
     fn show_prompt(&mut self, ctx: &egui::Context) {
-        let Some(prompt) = self.prompt.take() else { return };
+        let Some(prompt) = self.prompt.take() else {
+            return;
+        };
         let mut keep = true;
         let modal = egui::Modal::new(egui::Id::new("craft_suite_prompt")).show(ctx, |ui| {
             ui.set_max_width(420.0);
@@ -891,7 +987,9 @@ impl SuiteApp {
     }
 
     fn show_toast(&mut self, ui: &mut egui::Ui) {
-        let Some((text, since)) = &self.toast else { return };
+        let Some((text, since)) = &self.toast else {
+            return;
+        };
         let now = ui.input(|i| i.time);
         if now - since > 5.0 {
             self.toast = None;
@@ -936,7 +1034,7 @@ impl SuiteApp {
     }
 
     /// The active tab is running a full-screen slideshow.
-    fn presenting(&self) -> bool {
+    pub(crate) fn presenting(&self) -> bool {
         self.shown == Some(self.active)
             && matches!(self.tab(self.active).map(|t| &t.content), Some(Content::Doc(d)) if d.presenting())
     }
@@ -951,7 +1049,9 @@ impl SuiteApp {
     fn window_edges(&mut self, raw: &mut egui::RawInput) {
         let info = raw.viewports.get(&egui::ViewportId::ROOT);
         let full = info.is_some_and(|i| i.maximized.unwrap_or(false) || i.fullscreen.unwrap_or(false));
-        let Some(screen) = raw.screen_rect else { return };
+        let Some(screen) = raw.screen_rect else {
+            return;
+        };
         let mut resize = None;
         raw.events.retain(|e| match e {
             egui::Event::PointerMoved(p) => {
@@ -1198,8 +1298,20 @@ impl eframe::App for SuiteApp {
         if !presenting {
             crate::tabbar::show(self, ui);
             #[cfg(feature = "ai")]
+            if std::mem::take(&mut self.ai_send_selection) {
+                crate::ai::send_selection(self, ui.ctx());
+            }
+            #[cfg(feature = "ai")]
             crate::ai::panel(self, ui, frame);
         }
+        #[cfg(feature = "ai")]
+        crate::ai::float_bar(self, ui.ctx());
+        #[cfg(all(feature = "ai", unix, not(target_os = "macos")))]
+        if std::mem::take(&mut self.read_toggle) {
+            crate::ai::toggle_read(self, ui.ctx());
+        }
+        #[cfg(all(feature = "ai", unix, not(target_os = "macos")))]
+        crate::ai::reading_pill(self, ui.ctx());
         let skipped = self.skip_frame;
         // The app's area, whose top row gets the window buttons with `buttons_in_app`.
         let mut app_area = ui.available_rect_before_wrap();
@@ -1243,6 +1355,9 @@ impl eframe::App for SuiteApp {
             crate::tabbar::app_window_controls(ui.ctx(), app_area, title_h);
         }
         self.show_prompt(ui.ctx());
+        if !presenting {
+            crate::intro::show(self, ui.ctx());
+        }
         self.show_toast(ui);
         if self.integrated() && !presenting {
             self.window_frame(ui.ctx());
@@ -1257,6 +1372,8 @@ impl eframe::App for SuiteApp {
             crate::markd::sync(ui.ctx(), frame, Some(active), views, skipped);
             #[cfg(feature = "ai")]
             self.ai.web.sync(ui.ctx(), skipped);
+            #[cfg(feature = "ai")]
+            self.web_downloads(ui.ctx());
         }
         #[cfg(not(feature = "markd"))]
         let _ = skipped;
