@@ -214,7 +214,19 @@ const FLOAT_TASKS: &[(&str, Option<&str>)] = &[
 /// joined to the bottom of the app's own context menu (Settings › Ask AI › Right-click menu), and
 /// go away with it.
 pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
-    if !app.ai.config.enabled || !app.ai.config.float_bar || app.presenting() {
+    // The suite's own Word menu has these rows built in: it leaves its pick here.
+    let rows = app.ai.config.enabled && app.ai.config.float_bar;
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(crate::ctxmenu::AI_ROWS), rows));
+    if let Some(i) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new(crate::ctxmenu::AI_ASK))) {
+        if i == crate::ctxmenu::READ {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            read_selection(app, ctx);
+        } else if let Some((_, task)) = FLOAT_TASKS.get(i) {
+            send_selection_with(app, ctx, *task);
+        }
+    }
+    let word = matches!(app.tabs.iter().find(|t| t.id == app.active).map(|t| &t.content), Some(Content::Doc(crate::hosts::Doc::Word(_))));
+    if word || !app.ai.config.enabled || !app.ai.config.float_bar || app.presenting() {
         app.ai.float = None;
         return;
     }

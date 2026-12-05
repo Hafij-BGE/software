@@ -15,6 +15,7 @@
 mod ai;
 mod app;
 mod hosts;
+mod ctxmenu;
 mod fontbar;
 mod instance;
 mod intro;
