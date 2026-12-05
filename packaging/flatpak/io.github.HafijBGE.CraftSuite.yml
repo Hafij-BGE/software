@@ -1,0 +1,30 @@
+# Flatpak of Craft Suite, made from the .deb that packaging/build-deb.sh builds (packaging/build-flatpak.sh
+# unpacks it into stage/ beside this file). The GNOME runtime has the libraries the .deb depends on
+# (GTK 3, WebKitGTK 4.1, libsoup 3, ALSA).
+app-id: io.github.HafijBGE.CraftSuite
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: craft-suite
+finish-args:
+  - --share=ipc
+  - --share=network
+  # Markd tabs need X11 (XWayland on a Wayland desktop); the rest of the window can use Wayland.
+  - --socket=x11
+  - --socket=wayland
+  - --device=dri
+  # Slide audio and Read aloud.
+  - --socket=pulseaudio
+  # Documents anywhere in your home folder, opened and saved like the .deb does.
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Notifications
+  # AI keys in the system keyring.
+  - --talk-name=org.freedesktop.secrets
+modules:
+  - name: craft-suite
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: stage
+    build-commands:
+      - sh ./install.sh
