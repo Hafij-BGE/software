@@ -46,6 +46,8 @@ CHECKS='
 17|upstream/gridcraft/crates/ui-egui/src/grid/menus.rs|pub fn suite_cell_pick(
 17|suite/src/hosts.rs|crate::ctxmenu::deck_after(&mut t.menus, &mut t.app, ui.ctx());
 17|suite/src/hosts.rs|crate::ctxmenu::grid_after(&mut t.menus, &mut t.app, ui.ctx());
+18|upstream/wordcraft/crates/ui-egui/src/chrome/title_bar.rs|let switch = if app.read_aloud_button { switch.union(read_aloud(app, ui)) } else { switch };
+18|suite/src/ctxmenu.rs|app.read_aloud_button = cfg!(all(unix, not(target_os = "macos")));
 9|suite/src/main.rs|mod shot;
 9|suite/src/shot.rs|CRAFT_SUITE_SCREENSHOT
 '

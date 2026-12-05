@@ -146,8 +146,13 @@ fn cmd(ctx: &egui::Context, label: &str, id: &'static str, params: Value, icon: 
 
 /// Before the Word tab's pass: hides WordCraft's own selection toolbar for this pass (as if put
 /// away for this selection) and takes the menu's keys from the page.
+/// Read aloud on or off, from Word's title bar button.
+pub const READ_TOGGLE: usize = 98;
+
 pub fn before(m: &mut WordMenus, app: &mut WordApp, ctx: &egui::Context) {
     m.saved = Some(app.canvas.mini_dismissed.replace(app.session.sel.clone()));
+    // Read aloud after AutoSave in the title bar (Linux, where the suite reads with Piper).
+    app.read_aloud_button = cfg!(all(unix, not(target_os = "macos")));
     let _ = ctx;
 }
 
@@ -173,6 +178,9 @@ pub fn take_keys(m: &mut WordMenus, raw: &mut egui::RawInput) {
 /// After the Word tab's pass: gives back what `before` hid, takes over a menu WordCraft opened,
 /// and draws the suite's menu and toolbar.
 pub fn after(m: &mut WordMenus, app: &mut WordApp, ctx: &egui::Context) {
+    if std::mem::take(&mut app.read_aloud_asked) {
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new(AI_ASK), READ_TOGGLE));
+    }
     let sel = app.session.sel.clone();
     if let Some(prev) = m.saved.take() {
         let now = app.canvas.mini_dismissed.take();

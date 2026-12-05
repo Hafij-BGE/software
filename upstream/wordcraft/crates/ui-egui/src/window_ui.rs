@@ -160,6 +160,8 @@ impl WordApp {
             font_generation: _,
             // The room a host keeps for its own window buttons at the title bar's end.
             title_bar_end: _,
+            read_aloud_button: _,
+            read_aloud_asked: _,
             #[cfg(test)]
             font_catalog: _,
             updates_rt: _,

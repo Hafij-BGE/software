@@ -442,6 +442,10 @@ pub struct WordApp {
     /// Room a host that embeds the app keeps at the right end of the title bar for its own window
     /// buttons (0 by default). The title bar's controls end before it.
     pub title_bar_end: f32,
+    /// Craft Suite: draw a Read aloud button after the AutoSave switch.
+    pub read_aloud_button: bool,
+    /// Craft Suite: the Read aloud button was clicked this frame (the host reads it and clears it).
+    pub read_aloud_asked: bool,
     /// Test-only catalog override so UI tests list only fixed `assets/fonts/` without scanning
     /// the host's system fonts.
     #[cfg(test)]

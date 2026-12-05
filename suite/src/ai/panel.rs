@@ -218,7 +218,10 @@ pub fn float_bar(app: &mut SuiteApp, ctx: &egui::Context) {
     let rows = app.ai.config.enabled && app.ai.config.float_bar;
     ctx.data_mut(|d| d.insert_temp(egui::Id::new(crate::ctxmenu::AI_ROWS), rows));
     if let Some(i) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new(crate::ctxmenu::AI_ASK))) {
-        if i == crate::ctxmenu::READ {
+        if i == crate::ctxmenu::READ_TOGGLE {
+            #[cfg(all(unix, not(target_os = "macos")))]
+            toggle_read(app, ctx);
+        } else if i == crate::ctxmenu::READ {
             #[cfg(all(unix, not(target_os = "macos")))]
             read_selection(app, ctx);
         } else if let Some((_, task)) = FLOAT_TASKS.get(i) {
